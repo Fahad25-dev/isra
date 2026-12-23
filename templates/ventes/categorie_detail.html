@@ -20,7 +20,7 @@
   </div>
   <div class="card-body"><div class="chart-box"><canvas id="evo"></canvas></div></div>
 </div>
-<div class="card"><div class="card-header"><i class="bi bi-basket2"></i> Produits de la catégorie — CA total 12 mois : <span class="text-vert">{{ ca_total|money }}</span></div>
+<div class="card" id="produits"><div class="card-header"><i class="bi bi-basket2"></i> Produits de la catégorie — CA total 12 mois : <span class="text-vert">{{ ca_total|money }}</span></div>
 <div class="card-body p-0"><table class="table table-hover mb-0">
   <thead><tr><th>Produit</th><th class="text-end">Prix</th><th class="text-end">Qté vendue (12 m)</th><th class="text-end">CA (12 m)</th><th class="text-end">Tendance 3 mois</th><th class="text-end">Stock</th></tr></thead>
   <tbody>{% for p in produits %}
@@ -31,7 +31,8 @@
       <td class="text-end">{% if p.tendance is None %}—{% elif p.tendance >= 0 %}<span class="tendance-up"><i class="bi bi-arrow-up-right"></i> +{{ p.tendance }} %</span>{% else %}<span class="tendance-down"><i class="bi bi-arrow-down-right"></i> {{ p.tendance }} %</span>{% endif %}</td>
       <td class="text-end">{% if p.stock_calc <= p.seuil_alerte %}<span class="badge text-bg-danger">{{ p.stock_calc|qty }}</span>{% else %}{{ p.stock_calc|qty }}{% endif %}</td></tr>
   {% empty %}<tr><td colspan="6" class="text-muted text-center py-3">Aucun produit.</td></tr>{% endfor %}</tbody>
-</table></div></div>
+</table>
+{% include "ventes/_pagination.html" with page_obj=produits param="page" compact=True ancre="produits" %}</div></div>
 {{ chart_data|json_script:"chart-data" }}
 {% endblock %}
 {% block scripts %}

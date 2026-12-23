@@ -7,7 +7,7 @@
 </div>
 <div class="row g-3 mb-3">
   <div class="col-md-4"><div class="card kpi"><div class="ico"><i class="bi bi-currency-exchange"></i></div><div><div class="valeur">{{ valeur_totale|money }}</div><div class="libelle">Valeur du stock (prix d'achat)</div></div></div></div>
-  <div class="col-md-4"><div class="card kpi"><div class="ico bleu"><i class="bi bi-basket2"></i></div><div><div class="valeur">{{ produits|length }}</div><div class="libelle">Produits affichés</div></div></div></div>
+  <div class="col-md-4"><div class="card kpi"><div class="ico bleu"><i class="bi bi-basket2"></i></div><div><div class="valeur">{{ nb_produits }}</div><div class="libelle">Produits affichés</div></div></div></div>
   <div class="col-md-4"><div class="card kpi"><div class="ico rouge"><i class="bi bi-exclamation-triangle"></i></div><div><div class="valeur">{{ nb_alertes }}</div><div class="libelle">En dessous du seuil d'alerte</div></div></div></div>
 </div>
 <div class="chips mb-3">
@@ -30,5 +30,6 @@
       <td class="text-end"><a href="{% url 'approvisionnement_create' %}?produit={{ p.pk }}" class="btn btn-sm btn-outline-success" title="Approvisionner"><i class="bi bi-plus-lg"></i></a></td>
     </tr>
   {% empty %}<tr><td colspan="9" class="text-center text-muted py-4">Aucun produit.</td></tr>{% endfor %}</tbody>
-</table></div></div></div>
+</table></div>
+{% include "ventes/_pagination.html" with page_obj=produits param="page" compact=True %}</div></div>
 {% endblock %}

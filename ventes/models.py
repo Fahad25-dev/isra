@@ -45,6 +45,29 @@ def icone_auto(nom, description=""):
     return "bi-basket"
 
 
+# Illustration (emoji) affichée quand un produit n'a pas encore de photo.
+# Ordre important : produits transformés et intrants d'abord (« farine de fonio », « semences de riz »).
+EMOJIS_PRODUITS = [
+    ("semence", "🌱"), ("engrais", "🧪"), ("uree", "🧪"), ("compost", "🪴"), ("gari", "🥣"), ("farine", "🥣"),
+    ("huile", "🫗"), ("karite", "🧈"), ("beurre", "🧈"), ("jus", "🧃"),
+    ("riz", "🍚"), ("mais", "🌽"), ("fonio", "🌾"), ("mil", "🌾"), ("sorgho", "🌾"), ("ble", "🌾"),
+    ("tomate", "🍅"), ("oignon", "🧅"), ("piment", "🌶️"), ("aubergine", "🍆"), ("gombo", "🫛"), ("chou", "🥬"),
+    ("carotte", "🥕"), ("salade", "🥗"), ("ail", "🧄"), ("concombre", "🥒"), ("poivron", "🫑"),
+    ("mangue", "🥭"), ("ananas", "🍍"), ("banane", "🍌"), ("orange", "🍊"), ("citron", "🍋"), ("avocat", "🥑"),
+    ("papaye", "🍈"), ("pasteque", "🍉"), ("noix de coco", "🥥"), ("coco", "🥥"), ("raisin", "🍇"), ("fraise", "🍓"),
+    ("manioc", "🍠"), ("patate", "🍠"), ("igname", "🍠"), ("pomme de terre", "🥔"), ("taro", "🥔"),
+    ("arachide", "🥜"), ("haricot", "🫘"), ("niebe", "🫘"), ("soja", "🫘"), ("sesame", "🌰"), ("cajou", "🌰"),
+    ("oeuf", "🥚"), ("lait", "🥛"), ("poulet", "🐔"), ("volaille", "🐔"), ("viande", "🥩"), ("boeuf", "🐄"),
+    ("mouton", "🐑"), ("chevre", "🐐"), ("poisson", "🐟"), ("miel", "🍯"), ("fromage", "🧀"),
+    ("cafe", "☕"), ("cacao", "🍫"), ("sucre", "🎋"), ("canne", "🎋"), ("plant", "🌱"),
+]
+EMOJIS_ICONES = {
+    "bi-flower1": "🌾", "bi-flower2": "🥬", "bi-apple": "🍎", "bi-egg-fried": "🍠", "bi-circle-square": "🫘",
+    "bi-egg": "🥚", "bi-water": "🐟", "bi-hexagon": "🍯", "bi-droplet": "🫗", "bi-fire": "🌶️",
+    "bi-tree": "🌱", "bi-flower3": "🌿", "bi-tools": "🛠️", "bi-leaf": "🍃",
+}
+
+
 class Categorie(models.Model):
     nom = models.CharField("Nom", max_length=100, unique=True)
     description = models.TextField("Description", blank=True)
@@ -107,6 +130,16 @@ class Produit(models.Model):
     def stock(self):
         """Stock dynamique = stock initial + approvisionnements - ventes (hors commandes annulées)."""
         return self.stock_initial + self.quantite_entree - self.quantite_vendue
+
+    @property
+    def emoji(self):
+        """Illustration choisie d'après le nom du produit, sinon d'après sa catégorie."""
+        import re
+        nom = _normaliser(self.nom)
+        for mot, emoji in EMOJIS_PRODUITS:
+            if re.search(rf"\b{re.escape(mot)}", nom):
+                return emoji
+        return EMOJIS_ICONES.get(self.categorie.icone, "🧺")
 
     @property
     def marge(self):

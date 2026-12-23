@@ -19,14 +19,16 @@
 <div class="card mb-3"><div class="card-header"><i class="bi bi-graph-up"></i> Évolution des ventes : quantités, chiffre d'affaires et prix moyen</div>
   <div class="card-body"><div class="chart-box"><canvas id="evo"></canvas></div></div></div>
 <div class="row g-3">
-  <div class="col-lg-7"><div class="card"><div class="card-header"><i class="bi bi-cart3"></i> Dernières ventes</div>
+  <div class="col-lg-7"><div class="card" id="ventes"><div class="card-header"><i class="bi bi-cart3"></i> Ventes</div>
     <div class="card-body p-0"><table class="table mb-0"><thead><tr><th>Date</th><th>Commande</th><th>Client</th><th class="text-end">Qté</th><th class="text-end">Montant</th></tr></thead><tbody>
     {% for l in ventes %}<tr><td>{{ l.commande.date|date:"d/m/Y" }}</td><td><a href="{% url 'commande_detail' l.commande_id %}">{{ l.commande.numero }}</a></td><td>{{ l.commande.client }}</td><td class="text-end">{{ l.quantite|qty }}</td><td class="text-end">{{ l.montant|money }}</td></tr>
-    {% empty %}<tr><td colspan="5" class="text-muted text-center">Aucune vente.</td></tr>{% endfor %}</tbody></table></div></div></div>
-  <div class="col-lg-5"><div class="card"><div class="card-header"><i class="bi bi-box-arrow-in-down"></i> Derniers approvisionnements</div>
+    {% empty %}<tr><td colspan="5" class="text-muted text-center">Aucune vente.</td></tr>{% endfor %}</tbody></table>
+    {% include "ventes/_pagination.html" with page_obj=ventes param="pv" compact=True ancre="ventes" %}</div></div></div>
+  <div class="col-lg-5"><div class="card" id="appros"><div class="card-header"><i class="bi bi-box-arrow-in-down"></i> Approvisionnements</div>
     <div class="card-body p-0"><table class="table mb-0"><thead><tr><th>Date</th><th>Fournisseur</th><th class="text-end">Qté</th></tr></thead><tbody>
     {% for a in appros %}<tr><td>{{ a.date|date:"d/m/Y" }}</td><td>{{ a.fournisseur }}</td><td class="text-end">+{{ a.quantite|qty }}</td></tr>
-    {% empty %}<tr><td colspan="3" class="text-muted text-center">Aucun.</td></tr>{% endfor %}</tbody></table></div></div></div>
+    {% empty %}<tr><td colspan="3" class="text-muted text-center">Aucun.</td></tr>{% endfor %}</tbody></table>
+    {% include "ventes/_pagination.html" with page_obj=appros param="pa" compact=True ancre="appros" %}</div></div></div>
 </div>
 {{ chart_data|json_script:"chart-data" }}
 {% endblock %}

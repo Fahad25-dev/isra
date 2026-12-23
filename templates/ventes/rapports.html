@@ -19,17 +19,19 @@
   <div class="col-lg-5"><div class="card h-100"><div class="card-header"><i class="bi bi-pie-chart"></i> CA par catégorie</div>
     <div class="card-body"><div class="chart-box petit"><canvas id="pie"></canvas></div>
     <table class="table table-sm mt-3 mb-0">{% for r in par_cat %}<tr><td><span class="pastille" style="background:{{ r.produit__categorie__couleur }}"></span>{{ r.produit__categorie__nom }}</td><td class="text-end">{{ r.ca|money }}</td><td class="text-end text-muted">{{ r.part }} %</td></tr>{% endfor %}</table></div></div></div>
-  <div class="col-lg-7"><div class="card h-100"><div class="card-header"><i class="bi bi-person-check"></i> Top 10 clients</div>
+  <div class="col-lg-7"><div class="card h-100" id="clients"><div class="card-header"><i class="bi bi-person-check"></i> Classement des clients</div>
     <div class="card-body p-0"><table class="table mb-0"><thead><tr><th>#</th><th>Client</th><th class="text-end">Commandes</th><th class="text-end">CA</th></tr></thead><tbody>
-    {% for r in par_client %}<tr><td>{{ forloop.counter }}</td><td>{{ r.commande__client__nom }}</td><td class="text-end">{{ r.nb }}</td><td class="text-end fw-semibold">{{ r.ca|money }}</td></tr>{% empty %}<tr><td colspan="4" class="text-muted text-center">—</td></tr>{% endfor %}</tbody></table></div></div></div>
+    {% for r in par_client %}<tr><td>{{ par_client.start_index|add:forloop.counter0 }}</td><td>{{ r.commande__client__nom }}</td><td class="text-end">{{ r.nb }}</td><td class="text-end fw-semibold">{{ r.ca|money }}</td></tr>{% empty %}<tr><td colspan="4" class="text-muted text-center">—</td></tr>{% endfor %}</tbody></table>
+    {% include "ventes/_pagination.html" with page_obj=par_client param="pc" compact=True ancre="clients" %}</div></div></div>
 </div>
-<div class="card"><div class="card-header"><i class="bi bi-table"></i> Ventes par produit et par catégorie</div>
+<div class="card" id="produits"><div class="card-header"><i class="bi bi-table"></i> Ventes par produit et par catégorie</div>
 <div class="card-body p-0"><div class="table-responsive"><table class="table table-hover mb-0">
   <thead><tr><th>Catégorie</th><th>Produit</th><th class="text-end">Quantité</th><th class="text-end">Commandes</th><th class="text-end">CA</th><th class="text-end">Marge</th></tr></thead>
   <tbody>{% for r in par_produit %}{% ifchanged r.produit__categorie__nom %}<tr class="table-success"><th colspan="6">{{ r.produit__categorie__nom }}</th></tr>{% endifchanged %}
     <tr><td></td><td>{{ r.produit__nom }}</td><td class="text-end">{{ r.qte|qty }} {{ r.produit__unite }}</td><td class="text-end">{{ r.nb }}</td><td class="text-end fw-semibold">{{ r.ca|money }}</td><td class="text-end {% if r.marge < 0 %}text-danger{% else %}text-success{% endif %}">{{ r.marge|money }}</td></tr>
   {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">Aucune vente sur la période.</td></tr>{% endfor %}</tbody>
-</table></div></div></div>
+</table></div>
+{% include "ventes/_pagination.html" with page_obj=par_produit param="page" compact=True ancre="produits" %}</div></div>
 {{ chart_data|json_script:"chart-data" }}
 {% endblock %}
 {% block scripts %}
