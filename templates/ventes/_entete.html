@@ -1,0 +1,4 @@
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h3 class="page-titre"><i class="bi {{ icone }}"></i> {{ titre }}</h3>
+  <a href="{{ url_creer }}{% if extra_creer %}?{{ extra_creer }}{% endif %}" class="btn btn-success"><i class="bi bi-plus-lg"></i> Ajouter {{ titre_singulier|lower }}</a>
+</div>

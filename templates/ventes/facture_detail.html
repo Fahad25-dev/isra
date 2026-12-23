@@ -1,0 +1,51 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}{{ object.numero }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 no-print">
+  <h3 class="page-titre"><i class="bi bi-receipt"></i> Facture {{ object.numero }}</h3>
+  <div class="d-flex gap-2">
+    <a href="{% url 'facture_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i></a>
+    <button onclick="window.print()" class="btn btn-outline-success"><i class="bi bi-printer"></i> Imprimer</button>
+    {% if object.statut != 'payee' %}<a href="{% url 'paiement_create' %}?facture={{ object.pk }}" class="btn btn-success"><i class="bi bi-cash-coin"></i> Enregistrer un paiement</a>{% endif %}
+  </div>
+</div>
+<div class="row g-3">
+<div class="col-lg-8">
+<div class="card"><div class="card-body p-4">
+  <div class="d-flex justify-content-between mb-4">
+    <div><h2 class="text-vert fw-bold mb-0"><i class="bi bi-flower3"></i> Azirate</h2><div class="text-muted small">Vente de produits agricoles</div></div>
+    <div class="text-end"><h4 class="mb-0">FACTURE</h4><div class="fw-semibold">{{ object.numero }}</div>
+      <span class="badge badge-soft badge-soft-{{ object.statut|statut_badge }}">{{ object.get_statut_display }}</span></div>
+  </div>
+  <div class="row mb-4">
+    <div class="col-6"><div class="small text-muted">Facturé à</div><div class="fw-semibold">{{ object.commande.client }}</div>
+      <div class="small">{{ object.commande.client.adresse }} {{ object.commande.client.ville }}</div><div class="small">{{ object.commande.client.telephone }}</div></div>
+    <div class="col-6 text-end small">
+      <div>Date d'émission : <b>{{ object.date_emission|date:"d/m/Y" }}</b></div>
+      <div>Échéance : <b>{{ object.date_echeance|date:"d/m/Y"|default:"—" }}</b></div>
+      <div>Commande : <a href="{% url 'commande_detail' object.commande_id %}">{{ object.commande.numero }}</a></div>
+    </div>
+  </div>
+  <table class="table">
+    <thead><tr><th>Désignation</th><th class="text-end">Qté</th><th class="text-end">P.U.</th><th class="text-end">Montant</th></tr></thead>
+    <tbody>{% for l in object.commande.lignes.all %}<tr><td>{{ l.produit }}</td><td class="text-end">{{ l.quantite|qty }} {{ l.produit.get_unite_display|lower }}</td><td class="text-end">{{ l.prix_unitaire|money }}</td><td class="text-end">{{ l.montant|money }}</td></tr>{% endfor %}</tbody>
+    <tfoot>
+      <tr><th colspan="3" class="text-end">Total</th><th class="text-end fs-5 text-vert">{{ object.montant_total|money }}</th></tr>
+      <tr><td colspan="3" class="text-end">Déjà payé</td><td class="text-end">{{ object.montant_paye|money }}</td></tr>
+      <tr><th colspan="3" class="text-end">Reste à payer</th><th class="text-end {% if object.reste_a_payer > 0 %}text-danger{% endif %}">{{ object.reste_a_payer|money }}</th></tr>
+    </tfoot>
+  </table>
+  <p class="text-muted small mt-4 mb-0">Merci pour votre confiance. — Azirate</p>
+</div></div>
+</div>
+<div class="col-lg-4 no-print">
+  <div class="card"><div class="card-header"><i class="bi bi-cash-coin"></i> Paiements</div>
+  <ul class="list-group list-group-flush">
+    {% for p in object.paiements.all %}
+      <li class="list-group-item d-flex justify-content-between"><div><div class="fw-semibold">{{ p.montant|money }}</div><div class="small text-muted">{{ p.date|date:"d/m/Y" }} · {{ p.get_mode_display }}</div></div>
+        <a href="{% url 'paiement_delete' p.pk %}" class="text-danger"><i class="bi bi-trash"></i></a></li>
+    {% empty %}<li class="list-group-item text-muted">Aucun paiement.</li>{% endfor %}
+  </ul></div>
+</div>
+</div>
+{% endblock %}

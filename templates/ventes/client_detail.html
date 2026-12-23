@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}{{ object.nom }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h3 class="page-titre"><i class="bi bi-person"></i> {{ object.nom }} <span class="badge bg-vert-clair text-vert fs-6">{{ object.get_type_client_display }}</span></h3>
+  <div class="d-flex gap-2">
+    <a href="{% url 'client_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i></a>
+    <a href="{% url 'commande_create' %}?client={{ object.pk }}" class="btn btn-success"><i class="bi bi-cart-plus"></i> Nouvelle commande</a>
+    <a href="{% url 'client_update' object.pk %}" class="btn btn-outline-success"><i class="bi bi-pencil"></i></a>
+  </div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card mb-3"><div class="card-body">
+      <div><i class="bi bi-telephone text-vert"></i> {{ object.telephone|default:"—" }}</div>
+      <div><i class="bi bi-envelope text-vert"></i> {{ object.email|default:"—" }}</div>
+      <div><i class="bi bi-geo-alt text-vert"></i> {{ object.adresse }} {{ object.ville }}</div>
+      <hr><div class="small text-muted">Total des achats</div><div class="fs-4 fw-bold text-vert">{{ total_achats|money }}</div>
+      <div class="small text-muted">{{ commandes|length }} commande(s)</div>
+    </div></div>
+    <div class="card"><div class="card-header"><i class="bi bi-star"></i> Produits préférés</div>
+      <ul class="list-group list-group-flush">{% for p in preferes %}<li class="list-group-item d-flex justify-content-between"><span>{{ p.produit__nom }}</span><span class="fw-semibold">{{ p.ca|money }}</span></li>{% empty %}<li class="list-group-item text-muted">—</li>{% endfor %}</ul></div>
+  </div>
+  <div class="col-lg-8"><div class="card"><div class="card-header"><i class="bi bi-cart3"></i> Historique des commandes</div>
+    <div class="card-body p-0"><table class="table table-hover mb-0"><thead><tr><th>N°</th><th>Date</th><th class="text-end">Total</th><th>Statut</th><th>Facture</th></tr></thead><tbody>
+    {% for c in commandes %}<tr><td><a href="{% url 'commande_detail' c.pk %}">{{ c.numero }}</a></td><td>{{ c.date|date:"d/m/Y" }}</td><td class="text-end">{{ c.total|money }}</td>
+      <td><span class="badge badge-soft badge-soft-{{ c.statut|statut_badge }}">{{ c.get_statut_display }}</span></td>
+      <td>{% if c.facture %}<a href="{% url 'facture_detail' c.facture.pk %}">{{ c.facture.numero }}</a> <span class="badge badge-soft badge-soft-{{ c.facture.statut|statut_badge }}">{{ c.facture.get_statut_display }}</span>{% else %}—{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="5" class="text-muted text-center py-3">Aucune commande.</td></tr>{% endfor %}</tbody></table></div></div></div>
+</div>
+{% endblock %}

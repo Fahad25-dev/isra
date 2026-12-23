@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}Factures{% endblock %}
+{% block content %}
+{% include "ventes/_entete.html" %}
+<div class="card"><div class="card-body">
+  {% include "ventes/_recherche.html" %}
+  <div class="table-responsive"><table class="table table-hover">
+    <thead><tr><th>N° facture</th><th>Commande</th><th>Client</th><th>Émission</th><th>Échéance</th><th class="text-end">Montant</th><th class="text-end">Payé</th><th>Statut</th><th></th></tr></thead>
+    <tbody>
+    {% for obj in object_list %}
+      <tr>
+        <td><a href="{% url 'facture_detail' obj.pk %}" class="fw-semibold">{{ obj.numero }}</a></td>
+        <td><a href="{% url 'commande_detail' obj.commande_id %}">{{ obj.commande.numero }}</a></td>
+        <td>{{ obj.commande.client }}</td>
+        <td>{{ obj.date_emission|date:"d/m/Y" }}</td>
+        <td>{{ obj.date_echeance|date:"d/m/Y"|default:"—" }}</td>
+        <td class="text-end fw-semibold">{{ obj.montant_total|money }}</td>
+        <td class="text-end">{{ obj.montant_paye|money }}</td>
+        <td><span class="badge badge-soft badge-soft-{{ obj.statut|statut_badge }}">{{ obj.get_statut_display }}</span></td>
+        {% with a_detail=True %}{% include "ventes/_actions.html" %}{% endwith %}
+      </tr>
+    {% empty %}<tr><td colspan="9" class="text-center text-muted py-4">Aucune facture.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% include "ventes/_pagination.html" %}
+</div></div>
+{% endblock %}

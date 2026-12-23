@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}Commandes{% endblock %}
+{% block content %}
+{% include "ventes/_entete.html" %}
+<div class="card"><div class="card-body">
+  <form class="row g-2 align-items-center mb-3" method="get">
+    <div class="col-md-3"><input name="q" value="{{ q }}" class="form-control" placeholder="N° ou client…"></div>
+    {% for param, choix, val in filtres %}
+    <div class="col-md-2"><select name="{{ param }}" class="form-select" onchange="this.form.submit()">
+      <option value="">— Tous statuts —</option>
+      {% for k, l in choix %}<option value="{{ k }}" {% if val == k %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select></div>{% endfor %}
+    <div class="col-md-2"><input type="date" name="du" value="{{ du }}" class="form-control" title="Du"></div>
+    <div class="col-md-2"><input type="date" name="au" value="{{ au }}" class="form-control" title="Au"></div>
+    <div class="col-auto"><button class="btn btn-outline-success"><i class="bi bi-funnel"></i></button> <a href="?" class="btn btn-link text-muted">Réinitialiser</a></div>
+  </form>
+  <div class="table-responsive"><table class="table table-hover">
+    <thead><tr><th>N°</th><th>Date</th><th>Client</th><th class="text-center">Articles</th><th class="text-end">Total</th><th>Statut</th><th></th></tr></thead>
+    <tbody>
+    {% for obj in object_list %}
+      <tr>
+        <td><a href="{% url 'commande_detail' obj.pk %}" class="fw-semibold">{{ obj.numero }}</a></td>
+        <td>{{ obj.date|date:"d/m/Y" }}</td>
+        <td>{{ obj.client }}</td>
+        <td class="text-center">{{ obj.lignes.all|length }}</td>
+        <td class="text-end fw-semibold">{{ obj.total|money }}</td>
+        <td><span class="badge badge-soft badge-soft-{{ obj.statut|statut_badge }}">{{ obj.get_statut_display }}</span></td>
+        {% with a_detail=True %}{% include "ventes/_actions.html" %}{% endwith %}
+      </tr>
+    {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">Aucune commande.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% include "ventes/_pagination.html" %}
+</div></div>
+{% endblock %}

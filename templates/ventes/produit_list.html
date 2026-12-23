@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}Produits{% endblock %}
+{% block content %}
+{% include "ventes/_entete.html" %}
+<div class="chips mb-3">
+  <a href="?" class="chip {% if not categorie_active %}active{% endif %}"><i class="bi bi-grid"></i> Toutes</a>
+  {% for c in categories %}
+    <a href="?categorie={{ c.pk }}" class="chip {% if categorie_active == c.pk|stringformat:'s' %}active{% endif %}"><i class="bi {{ c.icone }}"></i> {{ c.nom }} <span class="badge rounded-pill">{{ c.n }}</span></a>
+  {% endfor %}
+</div>
+<div class="card"><div class="card-body">
+  {% include "ventes/_recherche.html" %}
+  <div class="table-responsive"><table class="table table-hover">
+    <thead><tr><th>Produit</th><th>Catégorie</th><th class="d-none d-xl-table-cell">Unité</th><th class="text-end d-none d-xl-table-cell">Prix d'achat</th><th class="text-end">Prix de vente</th><th class="text-end">Stock</th><th>Statut</th><th></th></tr></thead>
+    <tbody>
+    {% for obj in object_list %}
+      <tr>
+        <td><a href="{% url 'produit_detail' obj.pk %}" class="fw-semibold">{{ obj.nom }}</a></td>
+        <td class="text-nowrap"><span class="pastille" style="background:{{ obj.categorie.couleur }}"></span>{{ obj.categorie }}</td>
+        <td class="d-none d-xl-table-cell">{{ obj.get_unite_display }}</td>
+        <td class="text-end d-none d-xl-table-cell">{{ obj.prix_achat|money }}</td>
+        <td class="text-end fw-semibold text-vert text-nowrap">{{ obj.prix_vente|money }}</td>
+        <td class="text-end">{% if obj.stock_calc <= obj.seuil_alerte %}<span class="badge text-bg-danger">{{ obj.stock_calc|qty }}</span>{% else %}{{ obj.stock_calc|qty }}{% endif %}</td>
+        <td>{% if obj.actif %}<span class="badge badge-soft badge-soft-success">Actif</span>{% else %}<span class="badge badge-soft badge-soft-secondary">Inactif</span>{% endif %}</td>
+        {% with a_detail=True %}{% include "ventes/_actions.html" %}{% endwith %}
+      </tr>
+    {% empty %}<tr><td colspan="8" class="text-center text-muted py-4">Aucun produit.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% include "ventes/_pagination.html" %}
+</div></div>
+{% endblock %}

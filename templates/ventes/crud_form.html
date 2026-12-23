@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ titre_singulier }}{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-3">
+  <h3 class="page-titre"><i class="bi {{ icone }}"></i> {% if object %}Modifier {{ titre_singulier|lower }} : {{ object }}{% else %}Nouveau / nouvelle {{ titre_singulier|lower }}{% endif %}</h3>
+  <a href="{{ url_liste }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Retour</a>
+</div>
+<div class="card" style="max-width: 900px"><div class="card-body">
+  <form method="post" enctype="multipart/form-data">{% csrf_token %}
+    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="row g-3">
+    {% for f in form %}
+      <div class="{% if f.field.widget.input_type == 'checkbox' %}col-12{% elif f.name == 'description' or f.name == 'notes' or f.name == 'adresse' %}col-12{% else %}col-md-6{% endif %}">
+        {% if f.field.widget.input_type == 'checkbox' %}
+          <div class="form-check form-switch">{{ f }} <label class="form-check-label" for="{{ f.id_for_label }}">{{ f.label }}</label></div>
+        {% else %}
+          <label class="form-label fw-semibold" for="{{ f.id_for_label }}">{{ f.label }}{% if f.field.required %} <span class="text-danger">*</span>{% endif %}</label>
+          {{ f }}
+        {% endif %}
+        {% if f.help_text %}<div class="form-text">{{ f.help_text|safe }}</div>{% endif %}
+        {% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+      </div>
+    {% endfor %}
+    </div>
+    <div class="mt-4 d-flex gap-2">
+      <button class="btn btn-success"><i class="bi bi-check-lg"></i> Enregistrer</button>
+      <a href="{{ url_liste }}" class="btn btn-light">Annuler</a>
+    </div>
+  </form>
+</div></div>
+{% endblock %}

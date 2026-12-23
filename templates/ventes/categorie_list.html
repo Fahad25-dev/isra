@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}Catégories{% endblock %}
+{% block content %}
+{% include "ventes/_entete.html" %}
+<form class="mb-3" method="get" style="max-width:420px">
+  <div class="input-group"><span class="input-group-text bg-white"><i class="bi bi-search text-vert"></i></span>
+    <input name="q" value="{{ q }}" class="form-control" placeholder="Rechercher une catégorie…"></div>
+</form>
+<div class="row g-3">
+{% for c in object_list %}
+  <div class="col-sm-6 col-xl-4">
+    <div class="card h-100" style="border-top: 4px solid {{ c.couleur }}">
+      <div class="card-body">
+        <div class="d-flex align-items-start gap-3">
+          <div class="rounded-3 d-grid" style="width:54px;height:54px;place-items:center;font-size:1.6rem;background:{{ c.couleur }}1f;color:{{ c.couleur }}"><i class="bi {{ c.icone }}"></i></div>
+          <div class="flex-grow-1">
+            <h5 class="mb-1"><a href="{% url 'categorie_detail' c.pk %}" class="text-decoration-none">{{ c.nom }}</a></h5>
+            <div class="text-muted small">{{ c.description|truncatechars:90 }}</div>
+          </div>
+        </div>
+        <div class="d-flex justify-content-between mt-3 pt-3 border-top">
+          <div><div class="small text-muted">Produits</div><div class="fw-bold">{{ c.nb_produits }}</div></div>
+          <div class="text-end"><div class="small text-muted">Chiffre d'affaires</div><div class="fw-bold text-vert">{{ c.ca|money }}</div></div>
+        </div>
+      </div>
+      <div class="card-footer bg-white border-0 text-end">
+        <a href="{% url 'categorie_detail' c.pk %}" class="btn btn-sm btn-outline-success"><i class="bi bi-graph-up"></i> Évolution</a>
+        <a href="{% url 'categorie_update' c.pk %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i></a>
+        <a href="{% url 'categorie_delete' c.pk %}" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></a>
+      </div>
+    </div>
+  </div>
+{% empty %}<p class="text-muted">Aucune catégorie.</p>
+{% endfor %}
+</div>
+{% include "ventes/_pagination.html" %}
+{% endblock %}

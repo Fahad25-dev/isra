@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}{{ object.nom }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h3 class="page-titre"><i class="bi {{ object.categorie.icone }}"></i> {{ object.nom }}
+    <a href="{% url 'categorie_detail' object.categorie_id %}" class="badge bg-vert-clair text-vert fs-6 text-decoration-none">{{ object.categorie }}</a></h3>
+  <div class="d-flex gap-2">
+    <a href="{% url 'produit_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i></a>
+    <a href="{% url 'approvisionnement_create' %}?produit={{ object.pk }}" class="btn btn-outline-success"><i class="bi bi-box-arrow-in-down"></i> Approvisionner</a>
+    <a href="{% url 'produit_update' object.pk %}" class="btn btn-success"><i class="bi bi-pencil"></i> Modifier</a>
+  </div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="ico"><i class="bi bi-tag"></i></div><div><div class="valeur">{{ object.prix_vente|money }}</div><div class="libelle">Prix de vente / {{ object.get_unite_display|lower }}</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="ico {% if object.stock <= object.seuil_alerte %}rouge{% else %}bleu{% endif %}"><i class="bi bi-boxes"></i></div><div><div class="valeur">{{ object.stock|qty }}</div><div class="libelle">En stock ({{ object.unite }})</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="ico"><i class="bi bi-graph-up-arrow"></i></div><div><div class="valeur">{{ total_ca|money }}</div><div class="libelle">CA sur 12 mois</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="ico orange"><i class="bi bi-percent"></i></div><div><div class="valeur">{% if tendance is None %}—{% elif tendance >= 0 %}<span class="tendance-up">+{{ tendance }} %</span>{% else %}<span class="tendance-down">{{ tendance }} %</span>{% endif %}</div><div class="libelle">Tendance (3 derniers mois)</div></div></div></div>
+</div>
+<div class="card mb-3"><div class="card-header"><i class="bi bi-graph-up"></i> Évolution des ventes : quantités, chiffre d'affaires et prix moyen</div>
+  <div class="card-body"><div class="chart-box"><canvas id="evo"></canvas></div></div></div>
+<div class="row g-3">
+  <div class="col-lg-7"><div class="card"><div class="card-header"><i class="bi bi-cart3"></i> Dernières ventes</div>
+    <div class="card-body p-0"><table class="table mb-0"><thead><tr><th>Date</th><th>Commande</th><th>Client</th><th class="text-end">Qté</th><th class="text-end">Montant</th></tr></thead><tbody>
+    {% for l in ventes %}<tr><td>{{ l.commande.date|date:"d/m/Y" }}</td><td><a href="{% url 'commande_detail' l.commande_id %}">{{ l.commande.numero }}</a></td><td>{{ l.commande.client }}</td><td class="text-end">{{ l.quantite|qty }}</td><td class="text-end">{{ l.montant|money }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="text-muted text-center">Aucune vente.</td></tr>{% endfor %}</tbody></table></div></div></div>
+  <div class="col-lg-5"><div class="card"><div class="card-header"><i class="bi bi-box-arrow-in-down"></i> Derniers approvisionnements</div>
+    <div class="card-body p-0"><table class="table mb-0"><thead><tr><th>Date</th><th>Fournisseur</th><th class="text-end">Qté</th></tr></thead><tbody>
+    {% for a in appros %}<tr><td>{{ a.date|date:"d/m/Y" }}</td><td>{{ a.fournisseur }}</td><td class="text-end">+{{ a.quantite|qty }}</td></tr>
+    {% empty %}<tr><td colspan="3" class="text-muted text-center">Aucun.</td></tr>{% endfor %}</tbody></table></div></div></div>
+</div>
+{{ chart_data|json_script:"chart-data" }}
+{% endblock %}
+{% block scripts %}
+<script>
+const D = JSON.parse(document.getElementById('chart-data').textContent);
+new Chart(document.getElementById('evo'), {
+  data: { labels: D.labels, datasets: [
+    { type: 'bar', label: 'Chiffre d\'affaires (GNF)', data: D.ca, backgroundColor: '#bbf7d0', hoverBackgroundColor: '#4ade80', maxBarThickness: 32, yAxisID: 'y' },
+    { type: 'line', label: 'Quantité vendue ({{ object.unite }})', data: D.qte, borderColor: '#16a34a', backgroundColor: '#16a34a', pointBackgroundColor: '#16a34a', yAxisID: 'y1' },
+    { type: 'line', label: 'Prix moyen (GNF)', data: D.prix, borderColor: '#6d4c41', borderDash: [5,4], backgroundColor: '#6d4c41', tension: .3, yAxisID: 'y2', hidden: true },
+  ]},
+  options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+    plugins: { tooltip: { callbacks: { label: c => c.dataset.label + ' : ' + fmt(c.parsed.y) } } },
+    scales: { y: { beginAtZero: true, ticks: { callback: fmtCourt }, title: { display: true, text: 'CA' } },
+              y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: 'Quantité' } },
+              y2: { display: false } } }
+});
+</script>
+{% endblock %}
