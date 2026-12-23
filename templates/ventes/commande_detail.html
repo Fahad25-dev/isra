@@ -1,0 +1,48 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}{{ object.numero }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h3 class="page-titre"><i class="bi bi-cart3"></i> Commande {{ object.numero }}
+    <span class="badge fs-6 badge-soft badge-soft-{{ object.statut|statut_badge }}">{{ object.get_statut_display }}</span></h3>
+  <div class="d-flex gap-2">
+    <a href="{% url 'commande_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i></a>
+    <a href="{% url 'commande_update' object.pk %}" class="btn btn-outline-success"><i class="bi bi-pencil"></i> Modifier</a>
+    {% if object.facture %}
+      <a href="{% url 'facture_detail' object.facture.pk %}" class="btn btn-success"><i class="bi bi-receipt"></i> Voir la facture</a>
+    {% elif object.statut != 'annulee' %}
+      <form method="post" action="{% url 'commande_facturer' object.pk %}">{% csrf_token %}<button class="btn btn-success"><i class="bi bi-receipt"></i> Générer la facture</button></form>
+    {% endif %}
+  </div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card"><div class="card-header"><i class="bi bi-list-ul"></i> Produits</div>
+      <div class="card-body p-0"><table class="table mb-0">
+        <thead><tr><th>Produit</th><th>Catégorie</th><th class="text-end">Quantité</th><th class="text-end">Prix unitaire</th><th class="text-end">Montant</th></tr></thead>
+        <tbody>{% for l in object.lignes.all %}
+          <tr><td><a href="{% url 'produit_detail' l.produit_id %}">{{ l.produit }}</a></td><td>{{ l.produit.categorie }}</td>
+            <td class="text-end">{{ l.quantite|qty }} {{ l.produit.get_unite_display|lower }}</td>
+            <td class="text-end">{{ l.prix_unitaire|money }}</td><td class="text-end fw-semibold">{{ l.montant|money }}</td></tr>
+        {% endfor %}</tbody>
+        <tfoot><tr><th colspan="4" class="text-end">TOTAL</th><th class="text-end text-vert fs-5">{{ object.total|money }}</th></tr></tfoot>
+      </table></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-person"></i> Client</div><div class="card-body">
+      <h5 class="mb-1"><a href="{% url 'client_detail' object.client_id %}">{{ object.client }}</a></h5>
+      <div class="text-muted small">{{ object.client.get_type_client_display }}</div>
+      <div class="mt-2"><i class="bi bi-telephone text-vert"></i> {{ object.client.telephone|default:"—" }}</div>
+      <div><i class="bi bi-geo-alt text-vert"></i> {{ object.adresse_livraison|default:object.client.ville|default:"—" }}</div>
+      <div class="mt-2 small text-muted">Date : {{ object.date|date:"d F Y" }}</div>
+      {% if object.notes %}<div class="mt-2 small"><b>Notes :</b> {{ object.notes }}</div>{% endif %}
+    </div></div>
+    <div class="card"><div class="card-header"><i class="bi bi-arrow-repeat"></i> Changer le statut</div><div class="card-body">
+      <form method="post" action="{% url 'commande_statut' object.pk %}" class="d-flex gap-2">{% csrf_token %}
+        <select name="statut" class="form-select">{% for k, l in object.STATUTS %}<option value="{{ k }}" {% if k == object.statut %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+        <button class="btn btn-success">OK</button>
+      </form>
+    </div></div>
+  </div>
+</div>
+{% endblock %}

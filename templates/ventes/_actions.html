@@ -1,0 +1,5 @@
+<td class="text-end text-nowrap">
+  {% if a_detail %}<a href="{% url url_base|add:'_detail' obj.pk %}" class="btn btn-sm btn-outline-success" title="Voir"><i class="bi bi-eye"></i></a>{% endif %}
+  <a href="{% url url_base|add:'_update' obj.pk %}" class="btn btn-sm btn-outline-secondary" title="Modifier"><i class="bi bi-pencil"></i></a>
+  <a href="{% url url_base|add:'_delete' obj.pk %}" class="btn btn-sm btn-outline-danger" title="Supprimer"><i class="bi bi-trash"></i></a>
+</td>

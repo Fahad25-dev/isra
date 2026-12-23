@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}Boutique{% endblock %}
+{% block topbar %}
+<form method="get" class="d-flex" style="max-width:420px">
+  {% if categorie_active %}<input type="hidden" name="categorie" value="{{ categorie_active }}">{% endif %}
+  <div class="input-group input-group-sm"><span class="input-group-text bg-white"><i class="bi bi-search text-vert"></i></span>
+  <input name="q" value="{{ q }}" class="form-control" placeholder="Rechercher un produit…"></div>
+</form>
+{% endblock %}
+{% block content %}
+<div class="hero mb-4">
+  <span class="etiquette"><i class="bi bi-patch-check-fill"></i> Qualité locale garantie</span>
+  <h2 class="mb-2">Produits agricoles frais, du producteur au consommateur</h2>
+  <p class="mb-0 opacity-75" style="max-width:560px">Céréales, légumes, fruits, tubercules, produits d'élevage et intrants — classés par catégorie.</p>
+</div>
+<div class="chips mb-4">
+  <a href="?{% if q %}q={{ q }}{% endif %}" class="chip {% if not categorie_active %}active{% endif %}"><i class="bi bi-grid"></i> Toutes les catégories</a>
+  {% for c in categories %}<a href="?categorie={{ c.pk }}{% if q %}&q={{ q }}{% endif %}" class="chip {% if categorie_active == c.pk|stringformat:'s' %}active{% endif %}"><i class="bi {{ c.icone }}"></i> {{ c.nom }} <span class="badge rounded-pill">{{ c.n }}</span></a>{% endfor %}
+</div>
+{% for c, items in groupes %}
+  <h4 class="section-cat mb-3 mt-4"><i class="bi {{ c.icone }}" style="color:{{ c.couleur }};background:{{ c.couleur }}14;border-color:{{ c.couleur }}33"></i> {{ c.nom }} <small class="text-muted fs-6">({{ items|length }})</small></h4>
+  <div class="row g-3">
+  {% for p in items %}
+    <div class="col-6 col-md-4 col-xl-3">
+      <div class="card produit-card">
+        <div class="vignette" style="background:linear-gradient(135deg,{{ c.couleur }}10,{{ c.couleur }}2b);color:{{ c.couleur }}">{% if p.image %}<img src="{{ p.image.url }}" alt="{{ p.nom }}">{% else %}<i class="bi {{ c.icone }}"></i>{% endif %}</div>
+        <div class="card-body">
+          <h6 class="fw-semibold mb-1">{{ p.nom }}</h6>
+          <div class="small text-muted mb-2" style="min-height:2.4em">{{ p.description|truncatechars:60 }}</div>
+          <div class="d-flex justify-content-between align-items-end">
+            <div class="prix">{{ p.prix_vente|money }}<small class="text-muted fw-normal fs-6"> / {{ p.get_unite_display|lower }}</small></div>
+          </div>
+          <div class="mt-2">{% if p.stock_calc > 0 %}<span class="badge badge-soft badge-soft-success">Disponible</span>{% else %}<span class="badge badge-soft badge-soft-secondary">Rupture</span>{% endif %}</div>
+        </div>
+      </div>
+    </div>
+  {% endfor %}
+  </div>
+{% empty %}
+  <div class="text-center text-muted py-5"><i class="bi bi-basket fs-1 d-block"></i>Aucun produit trouvé.</div>
+{% endfor %}
+{% endblock %}

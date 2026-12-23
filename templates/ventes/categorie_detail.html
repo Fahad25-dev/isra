@@ -1,0 +1,53 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}{{ object.nom }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h3 class="page-titre" style="color:{{ object.couleur }}"><i class="bi {{ object.icone }}"></i> {{ object.nom }}</h3>
+  <div class="d-flex gap-2">
+    <a href="{% url 'categorie_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i></a>
+    <a href="{% url 'produit_create' %}?categorie={{ object.pk }}" class="btn btn-success"><i class="bi bi-plus-lg"></i> Ajouter un produit</a>
+    <a href="{% url 'categorie_update' object.pk %}" class="btn btn-outline-success"><i class="bi bi-pencil"></i></a>
+  </div>
+</div>
+{% if object.description %}<p class="text-muted">{{ object.description }}</p>{% endif %}
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-graph-up"></i> Évolution mensuelle des produits (12 derniers mois)</span>
+    <div class="segment">
+      <button class="btn active" data-mode="ca">Chiffre d'affaires</button>
+      <button class="btn" data-mode="qte">Quantités</button>
+    </div>
+  </div>
+  <div class="card-body"><div class="chart-box"><canvas id="evo"></canvas></div></div>
+</div>
+<div class="card"><div class="card-header"><i class="bi bi-basket2"></i> Produits de la catégorie — CA total 12 mois : <span class="text-vert">{{ ca_total|money }}</span></div>
+<div class="card-body p-0"><table class="table table-hover mb-0">
+  <thead><tr><th>Produit</th><th class="text-end">Prix</th><th class="text-end">Qté vendue (12 m)</th><th class="text-end">CA (12 m)</th><th class="text-end">Tendance 3 mois</th><th class="text-end">Stock</th></tr></thead>
+  <tbody>{% for p in produits %}
+    <tr><td><span class="pastille" style="background:{{ p.couleur }}"></span><a href="{% url 'produit_detail' p.pk %}">{{ p.nom }}</a></td>
+      <td class="text-end">{{ p.prix_vente|money }}/{{ p.unite }}</td>
+      <td class="text-end">{{ p.total_qte|qty }} {{ p.unite }}</td>
+      <td class="text-end fw-semibold">{{ p.total_ca|money }}</td>
+      <td class="text-end">{% if p.tendance is None %}—{% elif p.tendance >= 0 %}<span class="tendance-up"><i class="bi bi-arrow-up-right"></i> +{{ p.tendance }} %</span>{% else %}<span class="tendance-down"><i class="bi bi-arrow-down-right"></i> {{ p.tendance }} %</span>{% endif %}</td>
+      <td class="text-end">{% if p.stock_calc <= p.seuil_alerte %}<span class="badge text-bg-danger">{{ p.stock_calc|qty }}</span>{% else %}{{ p.stock_calc|qty }}{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6" class="text-muted text-center py-3">Aucun produit.</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{{ chart_data|json_script:"chart-data" }}
+{% endblock %}
+{% block scripts %}
+<script>
+const D = JSON.parse(document.getElementById('chart-data').textContent);
+const chart = new Chart(document.getElementById('evo'), {
+  type: 'line',
+  data: { labels: D.labels, datasets: D.produits.map(p => ({ label: p.nom, data: p.ca, borderColor: p.couleur, backgroundColor: p.couleur, pointBackgroundColor: p.couleur })) },
+  options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+    plugins: { tooltip: { callbacks: { label: c => c.dataset.label + ' : ' + fmt(c.parsed.y) } } },
+    scales: { y: { beginAtZero: true, ticks: { callback: fmtCourt } } } }
+});
+document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('active', x === b));
+  chart.data.datasets.forEach((ds, i) => ds.data = D.produits[i][b.dataset.mode]);
+  chart.update();
+}));
+</script>
+{% endblock %}

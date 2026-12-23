@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}{{ titre }}{% endblock %}
+{% block content %}
+{% include "ventes/_entete.html" %}
+<div class="card"><div class="card-body">
+  {% include "ventes/_recherche.html" %}
+  <div class="table-responsive"><table class="table table-hover">
+    <thead><tr>{% for lib, a, t in colonnes %}<th>{{ lib }}</th>{% endfor %}<th></th></tr></thead>
+    <tbody>
+    {% for obj in object_list %}
+      <tr>{% for lib, a, t in colonnes %}{% with v=obj|attr:a %}
+        <td>{% if t == 'money' %}{{ v|money }}{% elif t == 'qty' %}{{ v|qty }}{% elif t == 'date' %}{{ v|date:"d/m/Y" }}{% elif t == 'bool' %}{% if v %}<i class="bi bi-check-circle-fill text-success"></i>{% else %}<i class="bi bi-x-circle text-muted"></i>{% endif %}{% else %}{% if forloop.first and a_detail %}<a href="{% url url_base|add:'_detail' obj.pk %}" class="fw-semibold">{{ v|default:"—" }}</a>{% elif forloop.first %}<span class="fw-semibold">{{ v }}</span>{% else %}{{ v|default:"—"|truncatechars:60 }}{% endif %}{% endif %}</td>
+      {% endwith %}{% endfor %}
+      {% include "ventes/_actions.html" %}</tr>
+    {% empty %}
+      <tr><td colspan="20" class="text-center text-muted py-4"><i class="bi bi-inbox fs-3 d-block"></i>Aucun élément.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% include "ventes/_pagination.html" %}
+</div></div>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}Rapports{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h3 class="page-titre"><i class="bi bi-file-earmark-bar-graph"></i> Rapports des ventes</h3>
+  <form class="d-flex gap-2 align-items-center no-print" method="get">
+    <label class="small text-muted">Du</label><input type="date" name="du" value="{{ du }}" class="form-control form-control-sm">
+    <label class="small text-muted">au</label><input type="date" name="au" value="{{ au }}" class="form-control form-control-sm">
+    <button class="btn btn-sm btn-success"><i class="bi bi-funnel"></i></button>
+    <a href="?du={{ du }}&au={{ au }}&export=csv" class="btn btn-sm btn-outline-success text-nowrap"><i class="bi bi-filetype-csv"></i> Export</a>
+    <button type="button" onclick="window.print()" class="btn btn-sm btn-outline-secondary"><i class="bi bi-printer"></i></button>
+  </form>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-md-6"><div class="card kpi"><div class="ico"><i class="bi bi-cash-stack"></i></div><div><div class="valeur">{{ total|money }}</div><div class="libelle">Chiffre d'affaires de la période</div></div></div></div>
+  <div class="col-md-6"><div class="card kpi"><div class="ico bleu"><i class="bi bi-piggy-bank"></i></div><div><div class="valeur">{{ marge_totale|money }}</div><div class="libelle">Marge brute estimée</div></div></div></div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-5"><div class="card h-100"><div class="card-header"><i class="bi bi-pie-chart"></i> CA par catégorie</div>
+    <div class="card-body"><div class="chart-box petit"><canvas id="pie"></canvas></div>
+    <table class="table table-sm mt-3 mb-0">{% for r in par_cat %}<tr><td><span class="pastille" style="background:{{ r.produit__categorie__couleur }}"></span>{{ r.produit__categorie__nom }}</td><td class="text-end">{{ r.ca|money }}</td><td class="text-end text-muted">{{ r.part }} %</td></tr>{% endfor %}</table></div></div></div>
+  <div class="col-lg-7"><div class="card h-100"><div class="card-header"><i class="bi bi-person-check"></i> Top 10 clients</div>
+    <div class="card-body p-0"><table class="table mb-0"><thead><tr><th>#</th><th>Client</th><th class="text-end">Commandes</th><th class="text-end">CA</th></tr></thead><tbody>
+    {% for r in par_client %}<tr><td>{{ forloop.counter }}</td><td>{{ r.commande__client__nom }}</td><td class="text-end">{{ r.nb }}</td><td class="text-end fw-semibold">{{ r.ca|money }}</td></tr>{% empty %}<tr><td colspan="4" class="text-muted text-center">—</td></tr>{% endfor %}</tbody></table></div></div></div>
+</div>
+<div class="card"><div class="card-header"><i class="bi bi-table"></i> Ventes par produit et par catégorie</div>
+<div class="card-body p-0"><div class="table-responsive"><table class="table table-hover mb-0">
+  <thead><tr><th>Catégorie</th><th>Produit</th><th class="text-end">Quantité</th><th class="text-end">Commandes</th><th class="text-end">CA</th><th class="text-end">Marge</th></tr></thead>
+  <tbody>{% for r in par_produit %}{% ifchanged r.produit__categorie__nom %}<tr class="table-success"><th colspan="6">{{ r.produit__categorie__nom }}</th></tr>{% endifchanged %}
+    <tr><td></td><td>{{ r.produit__nom }}</td><td class="text-end">{{ r.qte|qty }} {{ r.produit__unite }}</td><td class="text-end">{{ r.nb }}</td><td class="text-end fw-semibold">{{ r.ca|money }}</td><td class="text-end {% if r.marge < 0 %}text-danger{% else %}text-success{% endif %}">{{ r.marge|money }}</td></tr>
+  {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">Aucune vente sur la période.</td></tr>{% endfor %}</tbody>
+</table></div></div></div>
+{{ chart_data|json_script:"chart-data" }}
+{% endblock %}
+{% block scripts %}
+<script>
+const D = JSON.parse(document.getElementById('chart-data').textContent);
+new Chart(document.getElementById('pie'), { type: 'doughnut',
+  data: { labels: D.labels, datasets: [{ data: D.data, backgroundColor: D.couleurs, borderColor: '#fff', borderWidth: 2 }] },
+  options: { maintainAspectRatio: false, cutout: '60%', plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: c => c.label + ' : ' + fmt(c.parsed) + ' GNF' } } } } });
+</script>
+{% endblock %}

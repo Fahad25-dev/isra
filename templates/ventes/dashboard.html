@@ -1,0 +1,178 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}Tableau de bord{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h3 class="page-titre"><i class="bi bi-speedometer2"></i> Tableau de bord</h3>
+  <div class="segment">
+    <a href="?mois=3" class="btn btn-sm {% if nb_mois == 3 %}active{% endif %}">3 mois</a>
+    <a href="?mois=6" class="btn btn-sm {% if nb_mois == 6 %}active{% endif %}">6 mois</a>
+    <a href="?mois=12" class="btn btn-sm {% if nb_mois == 12 %}active{% endif %}">12 mois</a>
+    <a href="?mois=24" class="btn btn-sm {% if nb_mois == 24 %}active{% endif %}">24 mois</a>
+  </div>
+</div>
+
+<!-- KPI -->
+<div class="row g-3 mb-3">
+  <div class="col-sm-6 col-xl-3"><div class="card kpi"><div class="ico"><i class="bi bi-cash-stack"></i></div>
+    <div><div class="valeur">{{ kpi.ca_mois|money }}</div><div class="libelle">CA du mois
+      {% if kpi.evol is not None %}{% if kpi.evol >= 0 %}<span class="tendance-up"><i class="bi bi-arrow-up"></i> {{ kpi.evol }} %</span>{% else %}<span class="tendance-down"><i class="bi bi-arrow-down"></i> {{ kpi.evol }} %</span>{% endif %}{% endif %}</div></div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="card kpi"><div class="ico bleu"><i class="bi bi-graph-up-arrow"></i></div>
+    <div><div class="valeur">{{ kpi.ca_total|money }}</div><div class="libelle">Chiffre d'affaires total</div></div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="card kpi"><div class="ico orange"><i class="bi bi-cart-check"></i></div>
+    <div><div class="valeur">{{ kpi.nb_commandes }}</div><div class="libelle">Commandes · <a href="{% url 'commande_list' %}?statut=en_attente">{{ kpi.commandes_attente }} en attente</a></div></div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="card kpi"><div class="ico rouge"><i class="bi bi-exclamation-octagon"></i></div>
+    <div><div class="valeur">{{ kpi.impayes|money }}</div><div class="libelle">Factures impayées</div></div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="card kpi"><div class="ico"><i class="bi bi-people"></i></div>
+    <div><div class="valeur">{{ kpi.nb_clients }}</div><div class="libelle">Clients</div></div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="card kpi"><div class="ico"><i class="bi bi-basket2"></i></div>
+    <div><div class="valeur">{{ kpi.nb_produits }}</div><div class="libelle">Produits</div></div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="card kpi"><div class="ico"><i class="bi bi-tags"></i></div>
+    <div><div class="valeur">{{ kpi.nb_categories }}</div><div class="libelle">Catégories</div></div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="card kpi"><div class="ico rouge"><i class="bi bi-box-seam"></i></div>
+    <div><div class="valeur">{{ kpi.nb_alertes }}</div><div class="libelle"><a href="{% url 'stock' %}?alerte=1">Produits en alerte stock</a></div></div></div></div>
+</div>
+
+<!-- Ligne 1 -->
+<div class="row g-3 mb-3">
+  <div class="col-xl-8"><div class="card h-100"><div class="card-header"><i class="bi bi-bar-chart-line"></i> Évolution du chiffre d'affaires et du nombre de commandes</div>
+    <div class="card-body"><div class="chart-box"><canvas id="chartCA"></canvas></div></div></div></div>
+  <div class="col-xl-4"><div class="card h-100"><div class="card-header"><i class="bi bi-pie-chart"></i> Répartition du CA par catégorie</div>
+    <div class="card-body"><div class="chart-box"><canvas id="chartRepartition"></canvas></div></div></div></div>
+</div>
+
+<!-- Ligne 2 : catégories empilées -->
+<div class="card mb-3"><div class="card-header"><i class="bi bi-bar-chart-steps"></i> Évolution mensuelle du CA de chaque catégorie</div>
+  <div class="card-body"><div class="chart-box"><canvas id="chartCategories"></canvas></div></div></div>
+
+<!-- Ligne 3 : produits par catégorie -->
+<div class="card mb-3">
+  <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+    <span><i class="bi bi-graph-up"></i> Évolution de chaque produit par catégorie</span>
+    <div class="segment">
+      <button class="btn active" data-mode="ca">Chiffre d'affaires</button>
+      <button class="btn" data-mode="qte">Quantités vendues</button>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="chips mb-3" id="ongletsCat">
+      {% for c in categories_data %}
+        <span class="chip {% if forloop.first %}active{% endif %}" data-index="{{ forloop.counter0 }}"><i class="bi {{ c.icone }}"></i> {{ c.nom }}</span>
+      {% endfor %}
+    </div>
+    <div class="row g-3">
+      <div class="col-xl-8"><div class="chart-box"><canvas id="chartProduits"></canvas></div></div>
+      <div class="col-xl-4">
+        <div class="d-flex justify-content-between align-items-baseline mb-2">
+          <div><div class="small text-muted">CA de la catégorie sur la période</div><div class="fs-4 fw-bold text-vert" id="catTotal">—</div></div>
+          <div class="text-end" id="catTendance"></div>
+        </div>
+        <table class="table table-sm mb-0"><thead><tr><th>Produit</th><th class="text-end">Total</th><th class="text-end">Tendance</th></tr></thead>
+          <tbody id="tableProduits"></tbody></table>
+        <div class="small text-muted mt-2">Tendance : 3 derniers mois comparés aux 3 précédents.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Ligne 4 -->
+<div class="row g-3 mb-3">
+  <div class="col-xl-7"><div class="card h-100"><div class="card-header"><i class="bi bi-trophy"></i> Top 10 des produits (CA sur la période)</div>
+    <div class="card-body"><div class="chart-box"><canvas id="chartTop"></canvas></div></div></div></div>
+  <div class="col-xl-5"><div class="card h-100"><div class="card-header"><i class="bi bi-diagram-3"></i> Commandes par statut</div>
+    <div class="card-body"><div class="chart-box"><canvas id="chartStatuts"></canvas></div></div></div></div>
+</div>
+
+<!-- Ligne 5 -->
+<div class="row g-3">
+  <div class="col-xl-7"><div class="card h-100"><div class="card-header d-flex justify-content-between"><span><i class="bi bi-clock-history"></i> Dernières commandes</span><a href="{% url 'commande_list' %}" class="small">Tout voir</a></div>
+    <div class="card-body p-0"><table class="table table-hover mb-0"><thead><tr><th>N°</th><th>Client</th><th>Date</th><th class="text-end">Total</th><th>Statut</th></tr></thead><tbody>
+    {% for c in dernieres_commandes %}<tr><td><a href="{% url 'commande_detail' c.pk %}">{{ c.numero }}</a></td><td>{{ c.client }}</td><td>{{ c.date|date:"d/m/Y" }}</td><td class="text-end">{{ c.total|money }}</td><td><span class="badge badge-soft badge-soft-{{ c.statut|statut_badge }}">{{ c.get_statut_display }}</span></td></tr>
+    {% empty %}<tr><td colspan="5" class="text-center text-muted">Aucune commande.</td></tr>{% endfor %}</tbody></table></div></div></div>
+  <div class="col-xl-5"><div class="card h-100"><div class="card-header d-flex justify-content-between"><span><i class="bi bi-exclamation-triangle"></i> Alertes de stock</span><a href="{% url 'stock' %}?alerte=1" class="small">Tout voir</a></div>
+    <div class="card-body p-0"><table class="table mb-0"><thead><tr><th>Produit</th><th class="text-end">Stock</th><th class="text-end">Seuil</th></tr></thead><tbody>
+    {% for p in alertes %}<tr><td><a href="{% url 'produit_detail' p.pk %}">{{ p.nom }}</a></td><td class="text-end"><span class="badge text-bg-danger">{{ p.stock_calc|qty }} {{ p.unite }}</span></td><td class="text-end">{{ p.seuil_alerte|qty }}</td></tr>
+    {% empty %}<tr><td colspan="3" class="text-center text-muted py-3"><i class="bi bi-check-circle text-success"></i> Aucun produit en alerte.</td></tr>{% endfor %}</tbody></table></div></div></div>
+</div>
+{{ chart_data|json_script:"chart-data" }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const D = JSON.parse(document.getElementById('chart-data').textContent);
+const tip = { callbacks: { label: c => (c.dataset.label ? c.dataset.label + ' : ' : '') + fmt(c.parsed.y ?? c.parsed) } };
+
+// 1. CA + commandes
+new Chart(document.getElementById('chartCA'), {
+  data: { labels: D.labels, datasets: [
+    { type: 'line', label: 'Chiffre d\'affaires (GNF)', data: D.ca_mensuel, borderColor: '#16a34a', backgroundColor: degrade('#16a34a'), fill: true, borderWidth: 3, pointBackgroundColor: '#16a34a', yAxisID: 'y' },
+    { type: 'bar', label: 'Nombre de commandes', data: D.cmd_mensuel, backgroundColor: '#bbf7d0', hoverBackgroundColor: '#86efac', maxBarThickness: 28, yAxisID: 'y1' },
+  ]},
+  options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { tooltip: tip },
+    scales: { y: { beginAtZero: true, ticks: { callback: fmtCourt } }, y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false } } } }
+});
+
+// 2. Répartition catégories
+new Chart(document.getElementById('chartRepartition'), {
+  type: 'doughnut',
+  data: { labels: D.categories.map(c => c.nom), datasets: [{ data: D.categories.map(c => c.total), backgroundColor: D.categories.map(c => c.couleur), borderWidth: 2, borderColor: '#fff' }] },
+  options: { maintainAspectRatio: false, cutout: '70%', plugins: { legend: { position: 'bottom' },
+    tooltip: { callbacks: { label: c => { const t = c.dataset.data.reduce((a, b) => a + b, 0); return c.label + ' : ' + fmt(c.parsed) + ' GNF (' + (t ? (c.parsed / t * 100).toFixed(1) : 0) + ' %)'; } } } } }
+});
+
+// 3. Catégories empilées
+new Chart(document.getElementById('chartCategories'), {
+  type: 'bar',
+  data: { labels: D.labels, datasets: D.categories.map(c => ({ label: c.nom, data: c.serie, backgroundColor: c.couleur, borderRadius: 4, maxBarThickness: 34 })) },
+  options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { tooltip: tip },
+    scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { callback: fmtCourt } } } }
+});
+
+// 4. Produits par catégorie
+let catIndex = 0, mode = 'ca';
+const chartProduits = new Chart(document.getElementById('chartProduits'), {
+  type: 'line', data: { labels: D.labels, datasets: [] },
+  options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { tooltip: tip },
+    scales: { y: { beginAtZero: true, ticks: { callback: fmtCourt } } } }
+});
+function badgeTendance(t) {
+  if (t === null) return '<span class="text-muted">—</span>';
+  return t >= 0 ? `<span class="tendance-up"><i class="bi bi-arrow-up-right"></i> +${t} %</span>` : `<span class="tendance-down"><i class="bi bi-arrow-down-right"></i> ${t} %</span>`;
+}
+function afficherCategorie() {
+  const c = D.categories[catIndex];
+  if (!c) return;
+  chartProduits.data.datasets = c.produits.map(p => ({ label: p.nom, data: p[mode], borderColor: p.couleur, backgroundColor: p.couleur, pointBackgroundColor: p.couleur }));
+  chartProduits.update();
+  document.getElementById('catTotal').textContent = fmt(c.total) + ' GNF';
+  document.getElementById('catTendance').innerHTML = '<div class="small text-muted">Tendance</div>' + badgeTendance(c.tendance);
+  document.getElementById('tableProduits').innerHTML = c.produits.map(p =>
+    `<tr><td><span class="pastille" style="background:${p.couleur}"></span><a href="/produits/${p.id}/">${p.nom}</a></td>
+     <td class="text-end">${mode === 'ca' ? fmt(p.total_ca) : fmt(p.total_qte) + ' ' + p.unite.toLowerCase()}</td>
+     <td class="text-end">${badgeTendance(p.tendance)}</td></tr>`).join('');
+}
+document.querySelectorAll('#ongletsCat .chip').forEach(ch => ch.addEventListener('click', () => {
+  document.querySelectorAll('#ongletsCat .chip').forEach(x => x.classList.toggle('active', x === ch));
+  catIndex = +ch.dataset.index; afficherCategorie();
+}));
+document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('active', x === b));
+  mode = b.dataset.mode; afficherCategorie();
+}));
+afficherCategorie();
+
+// 5. Top produits
+new Chart(document.getElementById('chartTop'), {
+  type: 'bar',
+  data: { labels: D.top.labels, datasets: [{ label: 'CA (GNF)', data: D.top.data, backgroundColor: D.top.couleurs, borderRadius: 8, maxBarThickness: 22 }] },
+  options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { display: false },
+    tooltip: { callbacks: { label: c => fmt(c.parsed.x) + ' GNF' } } }, scales: { x: { ticks: { callback: fmtCourt } } } }
+});
+
+// 6. Statuts
+new Chart(document.getElementById('chartStatuts'), {
+  type: 'doughnut',
+  data: { labels: D.statuts.labels, datasets: [{ data: D.statuts.data, backgroundColor: ['#f59e0b', '#0ea5e9', '#6366f1', '#16a34a', '#ef4444'], borderColor: '#fff' }] },
+  options: { maintainAspectRatio: false, cutout: '68%', plugins: { legend: { position: 'right' } } }
+});
+</script>
+{% endblock %}

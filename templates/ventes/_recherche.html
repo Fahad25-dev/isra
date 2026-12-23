@@ -1,0 +1,17 @@
+<form class="row g-2 align-items-center mb-3" method="get">
+  <div class="col-md-4">
+    <div class="input-group"><span class="input-group-text bg-white"><i class="bi bi-search text-vert"></i></span>
+      <input name="q" value="{{ q }}" class="form-control" placeholder="Rechercher…"></div>
+  </div>
+  {% for param, choix, val in filtres %}
+  <div class="col-md-3">
+    <select name="{{ param }}" class="form-select" onchange="this.form.submit()">
+      <option value="">— Tous —</option>
+      {% for k, l in choix %}<option value="{{ k }}" {% if val == k|stringformat:'s' %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select>
+  </div>
+  {% endfor %}
+  {% block extra %}{{ extra_filtres|default:'' }}{% endblock %}
+  <div class="col-auto"><button class="btn btn-outline-success"><i class="bi bi-funnel"></i> Filtrer</button>
+    <a href="?" class="btn btn-link text-muted">Réinitialiser</a></div>
+</form>
