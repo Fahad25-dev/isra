@@ -285,3 +285,18 @@ hr { border-color: var(--bord); opacity: 1; }
   .card { border: none; box-shadow: none; }
   .contenu { padding: 0; animation: none; }
 }
+
+/* ------------------------------------------------------------------ grille des produits */
+.produit-card.grille .vignette { height: 180px; display: grid; place-items: center; position: relative; border-radius: var(--rayon) var(--rayon) 0 0; overflow: hidden; }
+.produit-card.grille .vignette .emoji { font-size: 4.5rem; line-height: 1; filter: drop-shadow(0 10px 14px rgba(15, 31, 23, .18)); transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
+.produit-card.grille:hover .vignette .emoji { transform: scale(1.15) rotate(-6deg); }
+.produit-card.grille .etiquette-cat { position: absolute; left: .7rem; top: .7rem; background: rgba(255, 255, 255, .92); backdrop-filter: blur(6px); color: var(--texte-2); font-size: .72rem; font-weight: 600; padding: .3rem .6rem; border-radius: 8px; box-shadow: var(--ombre-xs); }
+.produit-card.grille .etiquette-cat .pastille { width: 7px; height: 7px; margin-right: 5px; }
+.produit-card.grille .etiquette-etat { position: absolute; right: .7rem; top: .7rem; background-color: rgba(255, 255, 255, .95); }
+.produit-card.grille .etiquette-etat.badge-soft-danger { background: #fee2e2; }
+.produit-card.grille h6 a:hover { color: var(--vert) !important; }
+.produit-card.grille .card-footer { border-top: 1px solid var(--bord-2); }
+.produit-card.grille .card-footer .btn-sm { height: 34px; }
+.pagination-moderne .page-link { display: inline-flex; align-items: center; gap: .3rem; padding: .45rem .8rem; background: var(--surface); border: 1px solid var(--bord); }
+.pagination-moderne .page-item.active .page-link { border-color: var(--vert); }
+.pagination-moderne .page-item.disabled .page-link { background: transparent; color: var(--gris-clair); border-color: transparent; }

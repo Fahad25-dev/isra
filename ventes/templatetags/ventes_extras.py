@@ -57,3 +57,11 @@ def url_replace(context, **kwargs):
     for k, v in kwargs.items():
         q[k] = v
     return q.urlencode()
+
+
+@register.simple_tag(takes_context=True)
+def page_url(context, param, numero):
+    """Lien vers une page en gardant les autres paramètres (filtres, recherche, autres paginations)."""
+    q = context["request"].GET.copy()
+    q[param] = numero
+    return "?" + q.urlencode()

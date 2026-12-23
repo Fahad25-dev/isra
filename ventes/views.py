@@ -5,6 +5,7 @@ from decimal import Decimal
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, ProtectedError, Q, Sum
 from django.db.models.functions import Coalesce, TruncMonth
@@ -68,6 +69,11 @@ def evolution_produits(produits, mois):
             res[r["produit_id"]]["qte"][idx[m]] = float(r["qte"] or 0)
             res[r["produit_id"]]["ca"][idx[m]] = float(r["ca"] or 0)
     return res
+
+
+def paginer(request, elements, par_page=10, param="page"):
+    """Découpe une liste ou un queryset en pages (paramètre GET `param`)."""
+    return Paginator(elements, par_page).get_page(request.GET.get(param))
 
 
 def tendance(serie):
@@ -273,7 +279,7 @@ class CategorieDetail(LoginRequiredMixin, generic.DetailView):
             p.couleur = PALETTE[i % len(PALETTE)]
             p.total_qte, p.total_ca = sum(evo[p.pk]["qte"]), sum(evo[p.pk]["ca"])
             p.tendance = tendance(evo[p.pk]["ca"])
-        ctx["produits"] = produits
+        ctx["produits"] = paginer(self.request, produits, 10)
         ctx["chart_data"] = {"labels": [label_mois(m) for m in mois],
                              "produits": [{"nom": p.nom, "couleur": p.couleur, **evo[p.pk]} for p in produits]}
         ctx["ca_total"] = sum(p.total_ca for p in produits)
@@ -288,6 +294,7 @@ class ProduitMixin:
 
 class ProduitList(ProduitMixin, CrudList):
     template_name = "ventes/produit_list.html"
+    paginate_by = 12   # 3 lignes de 4 cartes
     recherche = ["nom", "categorie__nom", "description"]
 
     def get_filtres(self):
@@ -295,7 +302,7 @@ class ProduitList(ProduitMixin, CrudList):
                 ("actif", "actif", [("True", "Actifs"), ("False", "Inactifs")])]
 
     def get_queryset(self):
-        self.queryset = Produit.avec_stock()
+        self.queryset = Produit.avec_stock().order_by("categorie__nom", "nom")
         return super().get_queryset()
 
     def get_context_data(self, **kwargs):
@@ -325,8 +332,9 @@ class ProduitDetail(LoginRequiredMixin, generic.DetailView):
         prix = [round(ca / q) if q else None for ca, q in zip(evo["ca"], evo["qte"])]
         ctx["chart_data"] = {"labels": [label_mois(m) for m in mois], **evo, "prix": prix}
         ctx.update(total_qte=sum(evo["qte"]), total_ca=sum(evo["ca"]), tendance=tendance(evo["ca"]),
-                   ventes=p.lignes.select_related("commande__client").order_by("-commande__date")[:10],
-                   appros=p.approvisionnements.select_related("fournisseur")[:10])
+                   ventes=paginer(self.request, p.lignes.select_related("commande__client")
+                                  .order_by("-commande__date", "-id"), 10, "pv"),
+                   appros=paginer(self.request, p.approvisionnements.select_related("fournisseur"), 10, "pa"))
         return ctx
 
 
@@ -357,7 +365,8 @@ class ClientDetail(LoginRequiredMixin, generic.DetailView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         cmds = list(self.object.commandes.prefetch_related("lignes").select_related("facture"))
-        ctx["commandes"] = cmds
+        ctx["nb_commandes"] = len(cmds)
+        ctx["commandes"] = paginer(self.request, cmds, 10)
         ctx["total_achats"] = sum((c.total for c in cmds if c.statut != Commande.ANNULEE), Decimal("0"))
         ctx["preferes"] = (lignes_valides().filter(commande__client=self.object)
                            .values("produit__nom", "produit__unite")
@@ -590,7 +599,8 @@ class StockView(LoginRequiredMixin, generic.TemplateView):
         alerte = self.request.GET.get("alerte", "")
         if alerte:
             produits = [p for p in produits if p.en_alerte]
-        ctx.update(produits=produits, categories=Categorie.objects.all(), categorie_active=cat, alerte=alerte,
+        ctx.update(produits=paginer(self.request, produits, 15), nb_produits=len(produits),
+                   categories=Categorie.objects.all(), categorie_active=cat, alerte=alerte,
                    valeur_totale=sum((p.valeur for p in produits), Decimal("0")),
                    nb_alertes=sum(1 for p in produits if p.en_alerte))
         return ctx
@@ -616,7 +626,7 @@ class RapportView(LoginRequiredMixin, generic.TemplateView):
         par_cat = list(lignes.values("produit__categorie__nom", "produit__categorie__couleur")
                        .annotate(ca=Sum(MONTANT), qte=Sum("quantite")).order_by("-ca"))
         par_client = list(lignes.values("commande__client__nom")
-                          .annotate(ca=Sum(MONTANT), nb=Count("commande", distinct=True)).order_by("-ca")[:10])
+                          .annotate(ca=Sum(MONTANT), nb=Count("commande", distinct=True)).order_by("-ca"))
         return du, au, par_produit, par_cat, par_client
 
     def get(self, request, *args, **kwargs):
@@ -639,7 +649,8 @@ class RapportView(LoginRequiredMixin, generic.TemplateView):
         total = sum((r["ca"] for r in par_cat), Decimal("0"))
         for r in par_cat:
             r["part"] = round(float(r["ca"] / total * 100), 1) if total else 0
-        ctx.update(du=du, au=au, par_produit=par_produit, par_cat=par_cat, par_client=par_client, total=total,
+        ctx.update(du=du, au=au, par_produit=paginer(self.request, par_produit, 15), par_cat=par_cat,
+                   par_client=paginer(self.request, par_client, 10, "pc"), total=total,
                    marge_totale=sum((r["marge"] for r in par_produit), Decimal("0")),
                    chart_data={"labels": [r["produit__categorie__nom"] for r in par_cat],
                                "data": [float(r["ca"]) for r in par_cat],
