@@ -38,8 +38,8 @@
 const D = JSON.parse(document.getElementById('chart-data').textContent);
 new Chart(document.getElementById('evo'), {
   data: { labels: D.labels, datasets: [
-    { type: 'bar', label: 'Chiffre d\'affaires (GNF)', data: D.ca, backgroundColor: '#bbf7d0', hoverBackgroundColor: '#4ade80', maxBarThickness: 32, yAxisID: 'y' },
-    { type: 'line', label: 'Quantité vendue ({{ object.unite }})', data: D.qte, borderColor: '#16a34a', backgroundColor: '#16a34a', pointBackgroundColor: '#16a34a', yAxisID: 'y1' },
+    { type: 'bar', label: 'Chiffre d\'affaires (GNF)', data: D.ca, backgroundColor: '#c8e8c4', hoverBackgroundColor: '#4fac4a', maxBarThickness: 32, yAxisID: 'y' },
+    { type: 'line', label: 'Quantité vendue ({{ object.unite }})', data: D.qte, borderColor: '#203d82', backgroundColor: '#203d82', pointBackgroundColor: '#203d82', yAxisID: 'y1' },
     { type: 'line', label: 'Prix moyen (GNF)', data: D.prix, borderColor: '#6d4c41', borderDash: [5,4], backgroundColor: '#6d4c41', tension: .3, yAxisID: 'y2', hidden: true },
   ]},
   options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },

@@ -1,4 +1,4 @@
-{% extends "client/base_client.html" %}{% load ventes_extras %}
+{% extends "client/base_client.html" %}{% load static %}{% load ventes_extras %}
 {% block title %}Reçu {{ cmd.numero }}{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">
@@ -12,7 +12,14 @@
 <!-- Suivi -->
 <div class="card mb-4 no-print"><div class="card-body">
   {% if cmd.statut == 'annulee' %}
-    <div class="d-flex align-items-center gap-3 text-danger"><i class="bi bi-x-octagon fs-3"></i><div><div class="fw-bold">Commande annulée ou refusée</div><div class="small text-muted">Contactez-nous pour toute question.</div></div></div>
+    <div class="d-flex align-items-start gap-3"><i class="bi bi-x-octagon fs-3 text-danger"></i><div>
+      <div class="fw-bold text-danger">Commande annulée{% if cmd.date_annulation %} le {{ cmd.date_annulation|date:"d/m/Y à H:i" }}{% endif %}{% if cmd.annulee_par == 'admin' %} par Azirate{% endif %}</div>
+      {% if cmd.motif_annulation %}<div class="small">Motif : {{ cmd.motif_annulation }}</div>{% endif %}
+      {% if cmd.montant_a_rembourser %}
+        <div class="small mt-1">Remboursement : <b>{{ cmd.montant_a_rembourser|money }}</b> ({{ cmd.taux_remboursement }} % des sommes payées) —
+          {% if cmd.rembourse %}<span class="text-success fw-semibold"><i class="bi bi-check2-circle"></i> effectué</span>{% else %}<span class="text-warning fw-semibold">en cours</span>{% endif %}</div>
+      {% elif cmd.date_annulation %}<div class="small text-muted mt-1">Aucun paiement encaissé : rien à rembourser.</div>{% endif %}
+    </div></div>
   {% else %}
   <div class="suivi">
     {% for libelle, fait in etapes %}
@@ -23,9 +30,17 @@
     {% if facture.montant_en_verification %}<i class="bi bi-search text-info"></i> Votre paiement de <b>{{ facture.montant_en_verification|money }}</b> est <b>en cours de vérification</b>.
     {% elif peut_payer %}<i class="bi bi-check-circle text-success"></i> Votre commande est <b>confirmée</b> : vous pouvez <a href="{% url 'client_payer' cmd.pk %}" class="fw-bold">passer au paiement</a>.
     {% elif facture.statut == 'payee' %}<i class="bi bi-patch-check-fill text-success"></i> Commande <b>payée</b>. Merci ! {% if cmd.statut != 'livree' %}Elle sera livrée prochainement.{% endif %}{% endif %}
-    {% if peut_annuler %}
-      <form method="post" action="{% url 'client_annuler' cmd.pk %}" class="d-inline ms-2" onsubmit="return confirm('Annuler cette commande ?')">{% csrf_token %}<button class="btn btn-link btn-sm text-danger p-0">Annuler la commande</button></form>
-    {% endif %}
+  </div>
+  <div class="bandeau-annulation mt-3 palier-{{ cond.palier|default:'impossible' }}">
+    <div class="d-flex flex-wrap align-items-center gap-2 justify-content-between">
+      <div class="small">
+        {% if cond.palier == 'gratuit' %}<i class="bi bi-shield-check"></i> <b>Annulation gratuite</b>{% if cond.limite_gratuite %} possible jusqu'au <b>{{ cond.limite_gratuite|date:"d/m/Y à H:i" }}</b>{% endif %}.
+        {% elif cond.palier == 'retenue' %}<i class="bi bi-exclamation-triangle"></i> Annulation possible avec <b>{{ cond.retenue }} % retenus</b> pour frais de préparation{% if cond.limite %}, jusqu'au <b>{{ cond.limite|date:"d/m/Y à H:i" }}</b>{% endif %}.
+        {% else %}<i class="bi bi-lock"></i> {{ cond.message }}{% endif %}
+        <a href="#" data-bs-toggle="modal" data-bs-target="#modal-annulation" class="ms-1">Délais d'annulation</a>
+      </div>
+      {% if peut_annuler %}<button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modal-annuler"><i class="bi bi-x-circle"></i> Annuler la commande</button>{% endif %}
+    </div>
   </div>
   {% endif %}
 </div></div>
@@ -33,7 +48,7 @@
 <!-- Reçu imprimable -->
 <div class="card recu"><div class="card-body p-4 p-md-5">
   <div class="d-flex justify-content-between flex-wrap gap-3 mb-4">
-    <div><h3 class="fw-bold text-vert mb-0"><i class="bi bi-flower3"></i> Azirate</h3><div class="small text-muted">Produits agricoles frais</div></div>
+    <div><img src="{% static 'img/logo.png' %}" alt="Azirate" class="logo-doc mb-1"><div class="small text-muted">Produits agricoles frais</div></div>
     <div class="text-end">
       <div class="text-uppercase small text-muted fw-bold">{% if facture %}Facture {{ facture.numero }}{% else %}Reçu de commande{% endif %}</div>
       <div class="fs-5 fw-bold">{{ cmd.numero }}</div>
@@ -42,7 +57,10 @@
   </div>
   <div class="row mb-4 small">
     <div class="col-sm-6"><div class="text-muted">Client</div><div class="fw-bold">{{ cmd.client.nom }}</div><div>{{ cmd.client.telephone }}</div><div>{{ cmd.client.email }}</div></div>
-    <div class="col-sm-6 text-sm-end"><div class="text-muted">Livraison</div><div class="fw-semibold">{{ cmd.adresse_livraison|default:cmd.client.ville }}</div>
+    <div class="col-sm-6 text-sm-end"><div class="text-muted">Livraison{% if cmd.mode_livraison %} · {{ cmd.get_mode_livraison_display }}{% endif %}</div>
+      {% if cmd.mode_livraison == 'programmee' %}<div class="fw-semibold">{{ cmd.date_livraison|date:"l d/m/Y"|capfirst }} · {{ cmd.get_creneau_display }}</div>
+      {% elif cmd.mode_livraison == 'express' %}<div class="fw-semibold">Sous 2 à 4 h (commandée à {{ cmd.date_creation|date:"H:i" }})</div>{% endif %}
+      <div class="fw-semibold">{% if cmd.commune %}{{ cmd.get_commune_display }}, Conakry — {% endif %}{{ cmd.adresse_livraison|default:cmd.client.ville }}</div>
       <div class="mt-1">Statut : <span class="badge badge-soft badge-soft-{{ cmd.statut|statut_badge }}">{{ cmd.get_statut_display }}</span></div></div>
   </div>
   <div class="table-responsive"><table class="table">
@@ -59,4 +77,31 @@
   {% if cmd.notes %}<div class="small"><b>Note :</b> {{ cmd.notes }}</div>{% endif %}
   <div class="small text-muted mt-4">Ce document récapitule votre commande. Merci pour votre confiance.</div>
 </div></div>
+{% include "client/_modal_annulation.html" %}
+{% if peut_annuler %}
+<div class="modal fade" id="modal-annuler" tabindex="-1" aria-labelledby="titre-annuler" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered"><form method="post" action="{% url 'client_annuler' cmd.pk %}" class="modal-content">{% csrf_token %}
+    <div class="modal-header"><h5 class="modal-title fw-bold" id="titre-annuler"><i class="bi bi-x-circle text-danger"></i> Annuler {{ cmd.numero }} ?</h5>
+      <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button></div>
+    <div class="modal-body">
+      <div class="alert {% if cond.retenue %}alert-warning{% else %}alert-success-subtle{% endif %} small">{{ cond.message }}</div>
+      <table class="table table-sm small mb-3">
+        <tr><td>Remboursement</td><td class="text-end fw-bold">{{ cond.taux }} % des sommes payées</td></tr>
+        <tr><td>Déjà payé (confirmé)</td><td class="text-end">{% if facture %}{{ facture.montant_paye|money }}{% else %}0 GNF{% endif %}</td></tr>
+        <tr><td>Vous serez remboursé de</td><td class="text-end fw-bold text-vert">{{ a_rembourser|money }}</td></tr>
+      </table>
+      {% if facture.montant_en_verification %}<div class="small text-muted mb-2"><i class="bi bi-info-circle"></i> Le paiement en cours de vérification ({{ facture.montant_en_verification|money }}) sera annulé.</div>{% endif %}
+      <label class="form-label small fw-semibold">Motif (facultatif)</label>
+      <select name="motif" class="form-select form-select-sm mb-2">
+        <option value="">— Choisir —</option><option>Je me suis trompé de produits ou de quantités</option>
+        <option>Je ne serai pas disponible pour la livraison</option><option>J'ai trouvé une autre solution</option><option>Autre raison</option>
+      </select>
+      {% if cond.retenue %}<div class="form-check"><input class="form-check-input" type="checkbox" name="accepte_retenue" id="accepte_retenue" required>
+        <label class="form-check-label small" for="accepte_retenue">J'accepte la retenue de {{ cond.retenue }} % pour frais de préparation.</label></div>{% endif %}
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Garder ma commande</button>
+      <button class="btn btn-danger"><i class="bi bi-x-circle"></i> Confirmer l'annulation</button></div>
+  </form></div>
+</div>
+{% endif %}
 {% endblock %}

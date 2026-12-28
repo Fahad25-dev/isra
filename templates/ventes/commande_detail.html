@@ -38,12 +38,49 @@
       <div class="mt-2 small text-muted">Date : {{ object.date|date:"d F Y" }}</div>
       {% if object.notes %}<div class="mt-2 small"><b>Notes :</b> {{ object.notes }}</div>{% endif %}
     </div></div>
+    {% if object.mode_livraison %}
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-truck"></i> Livraison · Conakry</div><div class="card-body small">
+      <div class="fw-semibold mb-1">{% if object.mode_livraison == 'express' %}<i class="bi bi-lightning-charge-fill text-warning"></i>{% else %}<i class="bi bi-calendar-check text-vert"></i>{% endif %} {{ object.get_mode_livraison_display }}</div>
+      {% if object.mode_livraison == 'programmee' %}<div>{{ object.date_livraison|date:"l d F Y"|capfirst }} · {{ object.get_creneau_display }}</div>{% else %}<div>Le {{ object.date_creation|date:"d/m/Y" }}, sous 2 à 4 h après la commande ({{ object.date_creation|date:"H:i" }})</div>{% endif %}
+      <div class="mt-1"><i class="bi bi-geo-alt text-vert"></i> {{ object.get_commune_display }} — {{ object.adresse_livraison }}</div>
+      {% if object.abonnement_id %}<div class="mt-1"><i class="bi bi-arrow-repeat text-vert"></i> Issue de l'abonnement #{{ object.abonnement_id }}</div>{% endif %}
+      {% if object.conditions_acceptees_le %}<div class="mt-2 text-muted"><i class="bi bi-check2-square"></i> Zone Conakry et conditions d'annulation acceptées le {{ object.conditions_acceptees_le|date:"d/m/Y à H:i" }}</div>{% endif %}
+    </div></div>
+    {% endif %}
+    {% if object.statut == 'annulee' and object.date_annulation %}
+    <div class="card mb-3 border-danger-subtle"><div class="card-header text-danger"><i class="bi bi-x-octagon"></i> Annulation</div><div class="card-body small">
+      <div>Annulée le <b>{{ object.date_annulation|date:"d/m/Y à H:i" }}</b> par <b>{{ object.get_annulee_par_display|lower }}</b></div>
+      {% if object.motif_annulation %}<div class="mt-1">Motif : {{ object.motif_annulation }}</div>{% endif %}
+      <div class="mt-1">Remboursement : <b>{{ object.taux_remboursement }} %</b> des sommes payées</div>
+      {% if object.montant_a_rembourser %}
+        <div class="fs-6 fw-bold mt-2">{{ object.montant_a_rembourser|money }} à rembourser</div>
+        {% if object.rembourse %}<span class="badge badge-soft badge-soft-success mt-2"><i class="bi bi-check2"></i> Remboursement effectué</span>
+        {% else %}<form method="post" action="{% url 'commande_rembourse' object.pk %}" class="mt-2">{% csrf_token %}<button class="btn btn-sm btn-success"><i class="bi bi-cash-coin"></i> Marquer comme remboursé</button></form>{% endif %}
+      {% else %}<div class="text-muted mt-1">Aucun paiement encaissé : rien à rembourser.</div>{% endif %}
+    </div></div>
+    {% endif %}
+    {% if object.statut != 'annulee' %}
     <div class="card"><div class="card-header"><i class="bi bi-arrow-repeat"></i> Changer le statut</div><div class="card-body">
-      <form method="post" action="{% url 'commande_statut' object.pk %}" class="d-flex gap-2">{% csrf_token %}
-        <select name="statut" class="form-select">{% for k, l in object.STATUTS %}<option value="{{ k }}" {% if k == object.statut %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
-        <button class="btn btn-success">OK</button>
+      <form method="post" action="{% url 'commande_statut' object.pk %}">{% csrf_token %}
+        <div class="d-flex gap-2">
+          <select name="statut" class="form-select" id="choix-statut">{% for k, l in object.STATUTS %}<option value="{{ k }}" {% if k == object.statut %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+          <button class="btn btn-success">OK</button>
+        </div>
+        <input name="motif" class="form-control form-control-sm mt-2 d-none" id="motif-annulation" placeholder="Motif de l'annulation (envoyé au client)">
+        <div class="form-text d-none" id="aide-annulation">Une annulation par Azirate rembourse 100 % des sommes payées.</div>
       </form>
     </div></div>
+    {% endif %}
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const s = document.getElementById('choix-statut'); if (!s) return;
+  const maj = () => ['motif-annulation', 'aide-annulation'].forEach(i => document.getElementById(i).classList.toggle('d-none', s.value !== 'annulee'));
+  s.addEventListener('change', maj); maj();
+})();
+</script>
 {% endblock %}

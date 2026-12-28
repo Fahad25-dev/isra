@@ -29,11 +29,54 @@ Créés par `seed_demo` — **à changer avant toute mise en ligne** :
 - **Commande** : confirmée **automatiquement** (pas d'étape de validation) ; la facture et le reçu sont créés
   aussitôt et le client peut payer tout de suite. Les administrateurs sont notifiés.
 - Le client peut annuler tant qu'aucun paiement n'est envoyé et que la livraison n'a pas commencé.
-- **Paiement** déclaré par le client (Orange Money, MTN MoMo, virement, espèces) → « en vérification » ;
-  l'admin confirme ou rejette depuis la facture → client notifié.
+- Le client déclare son **paiement** (Orange Money, MTN MoMo, virement, espèces) : il est **confirmé automatiquement**, sans validation côté admin. La facture passe à « Payée », et le client comme l'admin sont notifiés.
 - Les notifications (cloche) se mettent à jour toutes les 20 secondes, sans recharger la page.
 - Instructions de paiement affichées au client : `AZIRATE_PAIEMENT` dans `isra/settings.py`.
 - Les pages de gestion sont réservées aux comptes « staff » ; un client connecté est renvoyé vers son espace.
+
+## Livraison (Conakry uniquement) et annulation
+
+- **Au panier**, le client choisit :
+  - une livraison **programmée** (date et créneau matin, après-midi ou soir, au moins 4 h à l'avance) ou une livraison **express** (sous 2 à 4 h, de 8 h à 16 h) ;
+  - sa **commune de Conakry** et son adresse.
+- Il doit cocher **deux confirmations** avant de commander : la livraison se fait à Conakry, et il accepte les conditions d'annulation des produits frais.
+- **Délais d'annulation** (grille « produits frais ») :
+
+  | Livraison | Moment de l'annulation | Remboursement |
+  |---|---|---|
+  | Programmée | plus de 12 h avant le créneau | 100 % |
+  | Programmée | entre 12 h et 3 h avant le créneau, ou commande déjà « En préparation » | 85 % (15 % retenus) |
+  | Programmée | moins de 3 h avant le créneau | annulation impossible |
+  | Express | dans les 15 min suivant la commande | 100 % |
+  | Express | ensuite, jusqu'au départ du livreur | 85 % (15 % retenus) |
+  | Toutes | dès que la commande est « En livraison » | annulation impossible |
+
+  Le pourcentage s'applique aux sommes déjà payées. Le reçu indique l'heure limite de l'annulation gratuite.
+- **Nouveau statut** « En préparation » entre « Confirmée » et « En livraison ».
+- **Annulation par l'admin** (statut « Annulée ») : elle rembourse 100 % des sommes payées. La fiche commande affiche le montant à rembourser, avec un bouton « Marquer comme remboursé ».
+
+## Abonnements
+
+- Au panier, « Recevoir ce panier régulièrement » propose une livraison **chaque semaine** (jour au choix) ou **chaque mois** (jour 1 à 28).
+- Chaque commande est créée **2 jours avant la livraison**, au prix du moment, promotions comprises. Le client et l'admin sont notifiés.
+- **Côté client** (« Mes abonnements ») : modifier le rythme, le créneau, l'adresse ou les quantités ; sauter une livraison ; mettre en pause ; résilier.
+- **Côté admin** (Ventes → Abonnements) : liste, filtres, pause, reprise, résiliation, et un bouton « Générer les commandes à venir ».
+- La création des commandes est lancée à chaque ouverture du tableau de bord, de l'espace client et des pages d'abonnements. En production, planifiez-la aussi chaque jour :
+
+  ```bash
+  python3 manage.py generer_abonnements
+  ```
+
+## Promotions
+
+Menu **Catalogue → Promotions** :
+- Pour créer une promotion, indiquez un nom, une accroche, une remise en %, une date et heure de **début** et de **fin**, puis cochez les produits concernés. Une liste filtrable affiche le prix remisé de chaque produit.
+- Pendant la période, les produits apparaissent dans le bandeau **« Promotions en cours »** en haut de la boutique. Le bandeau défile tout seul et chaque produit a une barre de progression du temps écoulé avec un compte à rebours. La barre devient rouge quand il reste moins de 24 h.
+- Le prix remisé s'applique automatiquement au panier et à la commande.
+- Si un produit est dans plusieurs promotions, la plus forte remise s'applique.
+- Pour suspendre une promotion sans la supprimer, décochez « Active ».
+- Le bouton **« Masquer du bandeau »** de la liste des promotions sert à cocher un ou plusieurs produits qui ne s'afficheront pas dans le bandeau du site. Leur remise reste appliquée au panier.
+- Sur le site, le bouton **« Voir tout »** du bandeau affiche tous les produits en promotion d'un coup, en grille. « Faire défiler » revient au défilement, et le navigateur retient le choix.
 
 ## Utilisateurs et rôles
 Menu **Administration → Utilisateurs** (`/utilisateurs/`), visible uniquement des administrateurs :

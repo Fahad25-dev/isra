@@ -105,8 +105,8 @@ const tip = { callbacks: { label: c => (c.dataset.label ? c.dataset.label + ' : 
 // 1. CA + commandes
 new Chart(document.getElementById('chartCA'), {
   data: { labels: D.labels, datasets: [
-    { type: 'line', label: 'Chiffre d\'affaires (GNF)', data: D.ca_mensuel, borderColor: '#16a34a', backgroundColor: degrade('#16a34a'), fill: true, borderWidth: 3, pointBackgroundColor: '#16a34a', yAxisID: 'y' },
-    { type: 'bar', label: 'Nombre de commandes', data: D.cmd_mensuel, backgroundColor: '#bbf7d0', hoverBackgroundColor: '#86efac', maxBarThickness: 28, yAxisID: 'y1' },
+    { type: 'line', label: 'Chiffre d\'affaires (GNF)', data: D.ca_mensuel, borderColor: '#3c9a3f', backgroundColor: degrade('#3c9a3f'), fill: true, borderWidth: 3, pointBackgroundColor: '#3c9a3f', yAxisID: 'y' },
+    { type: 'bar', label: 'Nombre de commandes', data: D.cmd_mensuel, backgroundColor: '#d5ddf0', hoverBackgroundColor: '#9fb0dc', maxBarThickness: 28, yAxisID: 'y1' },
   ]},
   options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { tooltip: tip },
     scales: { y: { beginAtZero: true, ticks: { callback: fmtCourt } }, y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false } } } }
@@ -172,7 +172,7 @@ new Chart(document.getElementById('chartTop'), {
 // 6. Statuts
 new Chart(document.getElementById('chartStatuts'), {
   type: 'doughnut',
-  data: { labels: D.statuts.labels, datasets: [{ data: D.statuts.data, backgroundColor: ['#f59e0b', '#0ea5e9', '#6366f1', '#16a34a', '#ef4444'], borderColor: '#fff' }] },
+  data: { labels: D.statuts.labels, datasets: [{ data: D.statuts.data, backgroundColor: ['#f59e0b', '#0ea5e9', '#203d82', '#3c9a3f', '#ef4444'], borderColor: '#fff' }] },
   options: { maintainAspectRatio: false, cutout: '68%', plugins: { legend: { position: 'right' } } }
 });
 </script>

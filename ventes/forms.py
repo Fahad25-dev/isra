@@ -2,7 +2,7 @@ from django import forms
 from django.forms import inlineformset_factory
 
 from .models import (Approvisionnement, Categorie, Client, Commande, Facture, Fournisseur,
-                     LigneCommande, Paiement, Produit)
+                     LigneCommande, Paiement, Produit, Promotion)
 
 
 class StyledModelForm(forms.ModelForm):
@@ -172,4 +172,41 @@ class PaiementClientForm(forms.Form):
         data = super().clean()
         if data.get("mode") in ("orange_money", "mtn_momo", "virement") and not data.get("reference"):
             self.add_error("reference", "Indiquez la référence de votre transaction.")
+        return data
+
+
+class DateHeureInput(forms.DateTimeInput):
+    input_type = "datetime-local"
+
+    def __init__(self, **kwargs):
+        super().__init__(format="%Y-%m-%dT%H:%M", **kwargs)
+
+
+class PromotionForm(StyledModelForm):
+    class Meta:
+        model = Promotion
+        fields = ["nom", "description", "remise", "date_debut", "date_fin", "produits", "actif"]
+        widgets = {"date_debut": DateHeureInput(), "date_fin": DateHeureInput(),
+                   "produits": forms.CheckboxSelectMultiple()}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["produits"].queryset = Produit.objects.filter(actif=True).select_related("categorie") \
+            .order_by("categorie__nom", "nom")
+        self.fields["produits"].widget.attrs.pop("class", None)
+        self.fields["remise"].widget.attrs.update(min=1, max=90, step="0.5")
+        self.fields["nom"].widget.attrs["placeholder"] = "Ex. : Fête des récoltes"
+        self.fields["description"].widget.attrs["placeholder"] = "Ex. : -20 % sur les céréales toute la semaine"
+
+    def clean_remise(self):
+        r = self.cleaned_data["remise"]
+        if r is not None and not (0 < r <= 90):
+            raise forms.ValidationError("La remise doit être comprise entre 1 et 90 %.")
+        return r
+
+    def clean(self):
+        data = super().clean()
+        debut, fin = data.get("date_debut"), data.get("date_fin")
+        if debut and fin and fin <= debut:
+            self.add_error("date_fin", "La fin doit être après le début.")
         return data

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load ventes_extras %}
+{% extends "base.html" %}{% load static %}{% load ventes_extras %}
 {% block title %}{{ object.numero }}{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 no-print">
@@ -13,7 +13,7 @@
 <div class="col-lg-8">
 <div class="card"><div class="card-body p-4">
   <div class="d-flex justify-content-between mb-4">
-    <div><h2 class="text-vert fw-bold mb-0"><i class="bi bi-flower3"></i> Azirate</h2><div class="text-muted small">Vente de produits agricoles</div></div>
+    <div><img src="{% static 'img/logo.png' %}" alt="Azirate" class="logo-doc mb-1"><div class="text-muted small">Vente de produits agricoles</div></div>
     <div class="text-end"><h4 class="mb-0">FACTURE</h4><div class="fw-semibold">{{ object.numero }}</div>
       <span class="badge badge-soft badge-soft-{{ object.statut|statut_badge }}">{{ object.get_statut_display }}</span></div>
   </div>

@@ -1,0 +1,93 @@
+{% extends "client/base_client.html" %}{% load ventes_extras %}
+{% block title %}Mes abonnements{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h3 class="page-titre"><i class="bi bi-arrow-repeat"></i> Mes abonnements</h3>
+  <a href="{% url 'boutique' %}" class="btn btn-success"><i class="bi bi-plus-lg"></i> Nouvel abonnement</a>
+</div>
+<p class="text-muted small mb-4">Vos paniers livrés automatiquement à Conakry, chaque semaine ou chaque mois. Chaque commande est créée 2 jours avant la livraison : vous recevez une notification et pouvez la payer ou l'annuler selon les délais habituels.</p>
+
+{% for a in abonnements %}
+<div class="card mb-4 abonnement-carte {% if a.statut == 'pause' %}en-pause{% endif %}"><div class="card-body">
+  <div class="d-flex flex-wrap justify-content-between gap-3 mb-3">
+    <div>
+      <div class="d-flex align-items-center gap-2 mb-1">
+        <h5 class="fw-bold mb-0">{{ a.libelle_rythme }}</h5>
+        {% if a.statut == 'actif' %}<span class="badge badge-soft badge-soft-success">Actif</span>{% else %}<span class="badge badge-soft badge-soft-warning">En pause</span>{% endif %}
+      </div>
+      <div class="small text-muted"><i class="bi bi-clock"></i> {{ a.get_creneau_display }} · <i class="bi bi-geo-alt"></i> {{ a.get_commune_display }}, Conakry — {{ a.adresse }}</div>
+    </div>
+    <div class="text-end">
+      {% if a.statut == 'actif' %}<div class="small text-muted">Prochaine livraison</div><div class="fw-bold fs-5 text-vert">{{ a.prochaine_livraison|date:"l d F"|capfirst }}</div>
+      {% else %}<div class="small text-muted">Aucune livraison tant que l'abonnement est en pause</div>{% endif %}
+      <div class="small">Total estimé : <b>{{ a.total_estime|money }}</b></div>
+    </div>
+  </div>
+
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    {% for l in a.lignes.all %}<span class="chip-produit">{{ l.produit.emoji }} {{ l.produit.nom }} <b>× {{ l.quantite|qty }} {{ l.produit.unite }}</b></span>{% endfor %}
+  </div>
+
+  <div class="d-flex flex-wrap gap-2">
+    {% if a.statut == 'actif' %}
+      <form method="post" action="{% url 'abonnement_action' a.pk 'sauter' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary"><i class="bi bi-skip-forward"></i> Sauter la prochaine livraison</button></form>
+      <form method="post" action="{% url 'abonnement_action' a.pk 'pause' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-warning"><i class="bi bi-pause-circle"></i> Mettre en pause</button></form>
+    {% else %}
+      <form method="post" action="{% url 'abonnement_action' a.pk 'reprendre' %}">{% csrf_token %}<button class="btn btn-sm btn-success"><i class="bi bi-play-circle"></i> Reprendre</button></form>
+    {% endif %}
+    <button class="btn btn-sm btn-outline-success" type="button" data-bs-toggle="collapse" data-bs-target="#modif-{{ a.pk }}"><i class="bi bi-pencil"></i> Modifier</button>
+    <form method="post" action="{% url 'abonnement_action' a.pk 'resilier' %}" onsubmit="return confirm('Résilier cet abonnement ? Les commandes déjà créées restent valables.')">{% csrf_token %}<button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-circle"></i> Résilier</button></form>
+  </div>
+
+  <div class="collapse" id="modif-{{ a.pk }}">
+    <form method="post" action="{% url 'abonnement_modifier' a.pk %}" class="bloc-abonnement mt-3 form-abonnement">{% csrf_token %}
+      <div class="row g-2">
+        <div class="col-md-4"><label class="form-label small mb-1">Fréquence</label>
+          <select name="frequence" class="form-select form-select-sm sel-frequence">{% for k, l in frequences %}<option value="{{ k }}" {% if a.frequence == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-4 champ-hebdo"><label class="form-label small mb-1">Jour</label>
+          <select name="jour_semaine" class="form-select form-select-sm">{% for k, l in jours %}<option value="{{ k }}" {% if a.jour_semaine == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-4 champ-mensuel"><label class="form-label small mb-1">Jour du mois</label>
+          <select name="jour_mois" class="form-select form-select-sm">{% for j in jours_mois %}<option value="{{ j }}" {% if a.jour_mois == j %}selected{% endif %}>Le {{ j }}</option>{% endfor %}</select></div>
+        <div class="col-md-4"><label class="form-label small mb-1">Créneau</label>
+          <select name="creneau" class="form-select form-select-sm">{% for k, l in creneaux %}<option value="{{ k }}" {% if a.creneau == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-4"><label class="form-label small mb-1">Commune (Conakry)</label>
+          <select name="commune" class="form-select form-select-sm">{% for k, l in communes %}<option value="{{ k }}" {% if a.commune == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-8"><label class="form-label small mb-1">Adresse</label><input name="adresse" class="form-control form-control-sm" value="{{ a.adresse }}"></div>
+      </div>
+      <div class="small fw-semibold mt-3 mb-1">Quantités</div>
+      {% for l in a.lignes.all %}
+      <div class="d-flex align-items-center gap-2 mb-1 small">
+        <span class="flex-grow-1">{{ l.produit.emoji }} {{ l.produit.nom }} <span class="text-muted">(min. {{ l.produit.quantite_min|qty }} {{ l.produit.unite }})</span></span>
+        <input type="number" name="q_{{ l.pk }}" value="{{ l.quantite|qty }}" step="any" min="0" class="form-control form-control-sm" style="width:100px">
+        <div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="retirer_{{ l.pk }}" id="r{{ l.pk }}"><label class="form-check-label" for="r{{ l.pk }}">Retirer</label></div>
+      </div>
+      {% endfor %}
+      <button class="btn btn-sm btn-success mt-2"><i class="bi bi-check-lg"></i> Enregistrer</button>
+    </form>
+  </div>
+
+  {% with cmds=a.commandes.all|slice:":3" %}{% if cmds %}
+  <div class="small text-muted mt-3">Dernières commandes :
+    {% for c in a.commandes.all|slice:":3" %}<a href="{% url 'client_commande' c.pk %}" class="ms-1">{{ c.numero }}</a> <span class="badge badge-soft badge-soft-{{ c.statut|statut_badge }}">{{ c.get_statut_display }}</span>{% endfor %}
+  </div>{% endif %}{% endwith %}
+</div></div>
+{% empty %}
+<div class="card"><div class="card-body text-center py-5">
+  <div style="font-size:3.5rem">🔁</div>
+  <h5 class="fw-bold">Aucun abonnement</h5>
+  <p class="text-muted">Remplissez votre panier, puis choisissez « Recevoir ce panier régulièrement » : chaque semaine ou chaque mois.</p>
+  <a href="{% url 'boutique' %}" class="btn btn-success"><i class="bi bi-shop"></i> Aller à la boutique</a>
+</div></div>
+{% endfor %}
+{% if nb_resilies %}<p class="small text-muted">{{ nb_resilies }} abonnement(s) résilié(s).</p>{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('.form-abonnement').forEach(f => {
+  const s = f.querySelector('.sel-frequence');
+  const maj = () => { f.querySelector('.champ-hebdo').classList.toggle('d-none', s.value !== 'hebdo'); f.querySelector('.champ-mensuel').classList.toggle('d-none', s.value !== 'mensuel'); };
+  s.addEventListener('change', maj); maj();
+});
+</script>
+{% endblock %}

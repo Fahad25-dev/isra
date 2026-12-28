@@ -1,0 +1,111 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}Promotions{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h3 class="page-titre"><i class="bi bi-megaphone"></i> Promotions</h3>
+  <div class="d-flex flex-wrap gap-2">
+    <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modal-masquer">
+      <i class="bi bi-eye-slash"></i> Masquer du bandeau{% if nb_masques %} <span class="badge rounded-pill text-bg-secondary">{{ nb_masques }}</span>{% endif %}</button>
+    <a href="{% url 'promotion_create' %}" class="btn btn-success"><i class="bi bi-plus-lg"></i> Nouvelle promotion</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><a href="?statut=en_cours" class="card kpi lien-kpi {% if statut == 'en_cours' %}actif{% endif %}"><div class="ico"><i class="bi bi-lightning-charge"></i></div><div><div class="valeur">{{ stats.en_cours }}</div><div class="libelle">En cours</div></div></a></div>
+  <div class="col-6 col-lg-3"><a href="?statut=a_venir" class="card kpi lien-kpi {% if statut == 'a_venir' %}actif{% endif %}"><div class="ico bleu"><i class="bi bi-calendar-event"></i></div><div><div class="valeur">{{ stats.a_venir }}</div><div class="libelle">À venir</div></div></a></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="ico orange"><i class="bi bi-basket2"></i></div><div><div class="valeur">{{ stats.produits }}</div><div class="libelle">Produits en promo aujourd'hui</div></div></div></div>
+  <div class="col-6 col-lg-3"><a href="?" class="card kpi lien-kpi {% if not statut %}actif{% endif %}"><div class="ico marine"><i class="bi bi-megaphone"></i></div><div><div class="valeur">{{ stats.total }}</div><div class="libelle">Promotions au total</div></div></a></div>
+</div>
+
+<div class="card"><div class="card-body">
+  <form class="row g-2 align-items-center mb-3" method="get">
+    <div class="col-md-5"><div class="input-group"><span class="input-group-text bg-white"><i class="bi bi-search text-vert"></i></span>
+      <input name="q" value="{{ q }}" class="form-control" placeholder="Nom de la promotion ou d'un produit…"></div></div>
+    <div class="col-md-3"><select name="statut" class="form-select" onchange="this.form.submit()"><option value="">— Tous les statuts —</option>
+      {% for k, l in statuts %}<option value="{{ k }}" {% if statut == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-auto"><button class="btn btn-outline-success"><i class="bi bi-funnel"></i></button> <a href="?" class="btn btn-link text-muted">Réinitialiser</a></div>
+  </form>
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Promotion</th><th>Remise</th><th>Produits</th><th>Période</th><th style="min-width:180px">Avancement</th><th>Statut</th><th></th></tr></thead>
+    <tbody>
+    {% for p in object_list %}{% with st=p.statut %}
+      <tr class="{% if st == 'terminee' or st == 'desactivee' %}opacity-75{% endif %}">
+        <td><a href="{% url 'promotion_update' p.pk %}" class="fw-semibold text-reset">{{ p.nom }}</a>
+          {% if p.description %}<div class="small text-muted">{{ p.description|truncatechars:60 }}</div>{% endif %}</td>
+        <td><span class="badge badge-promo">-{{ p.remise|qty }} %</span></td>
+        <td class="small"><span class="fw-semibold">{{ p.nb_produits }}</span>
+          <span class="text-muted">· {% for pr in p.produits.all|slice:":3" %}{{ pr.nom }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if p.nb_produits > 3 %}…{% endif %}</span></td>
+        <td class="small text-nowrap">{{ p.date_debut|date:"d/m/Y H:i" }}<br><span class="text-muted">→ {{ p.date_fin|date:"d/m/Y H:i" }}</span></td>
+        <td>
+          <div class="progress progress-promo" role="progressbar" aria-valuenow="{{ p.progression|stringformat:'d' }}" aria-valuemin="0" aria-valuemax="100">
+            <div class="progress-bar" style="width:{{ p.progression|stringformat:'f' }}%"></div></div>
+          <div class="small text-muted mt-1">{% if st == 'en_cours' %}Fin dans {{ p.date_fin|timeuntil }}{% elif st == 'a_venir' %}Commence dans {{ p.date_debut|timeuntil }}{% elif st == 'terminee' %}Terminée{% else %}Suspendue{% endif %}</div>
+        </td>
+        <td>{% if st == 'en_cours' %}<span class="badge badge-soft badge-soft-success">En cours</span>{% elif st == 'a_venir' %}<span class="badge badge-soft badge-soft-info">À venir</span>{% elif st == 'terminee' %}<span class="badge badge-soft badge-soft-secondary">Terminée</span>{% else %}<span class="badge badge-soft badge-soft-warning">Désactivée</span>{% endif %}</td>
+        <td class="text-end text-nowrap">
+          <a href="{% url 'promotion_update' p.pk %}" class="btn btn-sm btn-outline-success" title="Modifier"><i class="bi bi-pencil"></i></a>
+          <a href="{% url 'promotion_delete' p.pk %}" class="btn btn-sm btn-outline-danger" title="Supprimer"><i class="bi bi-trash"></i></a>
+        </td>
+      </tr>
+    {% endwith %}{% empty %}<tr><td colspan="7" class="text-center text-muted py-4"><i class="bi bi-megaphone fs-3 d-block"></i>Aucune promotion. <a href="{% url 'promotion_create' %}">Créer la première</a></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% include "ventes/_pagination.html" %}
+</div></div>
+
+<div class="modal fade" id="modal-masquer" tabindex="-1" aria-labelledby="titre-masquer" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <form method="post" action="{% url 'promotion_masquer' %}" class="modal-content">{% csrf_token %}
+      <div class="modal-header">
+        <div><h5 class="modal-title fw-bold" id="titre-masquer"><i class="bi bi-eye-slash text-vert"></i> Produits masqués du bandeau</h5>
+          <div class="small text-muted">Cochez les produits à <b>ne pas afficher</b> dans le bandeau « Promotions en cours » du site. La remise reste appliquée au panier.</div></div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <div class="modal-body">
+        {% if candidats_bandeau %}
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <input type="search" class="form-control form-control-sm" id="filtre-masquer" placeholder="Filtrer…" style="max-width:220px">
+          <button type="button" class="btn btn-sm btn-light" data-tout="1">Tout masquer</button>
+          <button type="button" class="btn btn-sm btn-light" data-tout="0">Tout afficher</button>
+          <span class="ms-auto small text-muted align-self-center"><span id="nb-masques">{{ nb_masques }}</span> masqué(s)</span>
+        </div>
+        <div class="liste-choix-produits">
+          {% for p in candidats_bandeau %}
+          <label class="choix-produit {% if p.masque_bandeau %}coche{% endif %}" data-nom="{{ p.nom|lower }} {{ p.categorie.nom|lower }}">
+            <input type="hidden" name="candidats" value="{{ p.pk }}">
+            <input type="checkbox" name="masques" value="{{ p.pk }}" {% if p.masque_bandeau %}checked{% endif %}>
+            <span class="vignette-mini">{% if p.image %}<img src="{{ p.image.url }}" alt="" loading="lazy">{% else %}{{ p.emoji }}{% endif %}</span>
+            <span class="flex-grow-1 lh-sm"><span class="fw-semibold d-block">{{ p.nom }}</span><span class="small text-muted">{{ p.categorie }}</span></span>
+            <i class="bi bi-eye-slash text-muted icone-masque"></i>
+          </label>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="text-center text-muted py-4"><i class="bi bi-megaphone fs-2 d-block"></i>Aucun produit en promotion en cours ou à venir.</div>
+        {% endif %}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Annuler</button>
+        {% if candidats_bandeau %}<button class="btn btn-success"><i class="bi bi-check-lg"></i> Enregistrer</button>{% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const m = document.getElementById('modal-masquer');
+  const boites = [...m.querySelectorAll('input[name=masques]')];
+  const maj = () => { boites.forEach(b => b.closest('.choix-produit').classList.toggle('coche', b.checked));
+    const n = document.getElementById('nb-masques'); if (n) n.textContent = boites.filter(b => b.checked).length; };
+  boites.forEach(b => b.addEventListener('change', maj));
+  m.querySelectorAll('[data-tout]').forEach(b => b.onclick = () => {
+    boites.filter(x => x.closest('.choix-produit').style.display !== 'none').forEach(x => x.checked = b.dataset.tout === '1'); maj(); });
+  const f = document.getElementById('filtre-masquer');
+  if (f) f.addEventListener('input', () => { const q = f.value.trim().toLowerCase();
+    m.querySelectorAll('.choix-produit').forEach(l => l.style.display = l.dataset.nom.includes(q) ? '' : 'none'); });
+})();
+</script>
+{% endblock %}

@@ -1,5 +1,6 @@
 from django.urls import path
 
+from . import abonnements as ab
 from . import client_views as c
 from . import utilisateurs as u
 from . import views as v
@@ -33,6 +34,10 @@ urlpatterns = [
     path("mon-compte/commandes/<int:pk>/", c.client_commande, name="client_commande"),
     path("mon-compte/commandes/<int:pk>/annuler/", c.client_annuler, name="client_annuler"),
     path("mon-compte/commandes/<int:pk>/payer/", c.client_payer, name="client_payer"),
+    path("mon-compte/abonnements/", ab.mes_abonnements, name="mes_abonnements"),
+    path("mon-compte/abonnements/creer/", ab.abonnement_creer, name="abonnement_creer"),
+    path("mon-compte/abonnements/<int:pk>/modifier/", ab.abonnement_modifier, name="abonnement_modifier"),
+    path("mon-compte/abonnements/<int:pk>/<str:action>/", ab.abonnement_action, name="abonnement_action"),
     path("notifications/", c.notifications, name="notifications"),
     path("notifications/<int:pk>/", c.notification_ouvrir, name="notification_ouvrir"),
     path("notifications/tout-lire/", c.notifications_tout_lire, name="notifications_tout_lire"),
@@ -47,12 +52,18 @@ urlpatterns = [
     path("commandes/<int:pk>/modifier/", v.CommandeFormView.as_view(), name="commande_update"),
     path("commandes/<int:pk>/supprimer/", v.CommandeDelete.as_view(), name="commande_delete"),
     path("commandes/<int:pk>/statut/", v.commande_statut, name="commande_statut"),
+    path("commandes/<int:pk>/rembourse/", v.commande_rembourse, name="commande_rembourse"),
     path("commandes/<int:pk>/facturer/", v.commande_facturer, name="commande_facturer"),
     path("commandes/<int:pk>/valider/", v.commande_valider, name="commande_valider"),
     path("commandes/<int:pk>/refuser/", v.commande_refuser, name="commande_refuser"),
+    path("abonnements/", ab.abonnement_list, name="abonnement_list"),
+    path("abonnements/generer/", ab.abonnement_generer, name="abonnement_generer"),
+    path("abonnements/<int:pk>/<str:action>/", ab.abonnement_gerer, name="abonnement_gerer"),
     path("paiements/<int:pk>/verifier/", v.paiement_verifier, name="paiement_verifier"),
     *crud("categorie", v.CategorieList, v.CategorieCreate, v.CategorieUpdate, v.CategorieDelete, v.CategorieDetail),
     *crud("produit", v.ProduitList, v.ProduitCreate, v.ProduitUpdate, v.ProduitDelete, v.ProduitDetail),
+    path("promotions/masquer/", v.promotion_masquer, name="promotion_masquer"),
+    *crud("promotion", v.PromotionList, v.PromotionCreate, v.PromotionUpdate, v.PromotionDelete),
     *crud("client", v.ClientList, v.ClientCreate, v.ClientUpdate, v.ClientDelete, v.ClientDetail),
     *crud("fournisseur", v.FournisseurList, v.FournisseurCreate, v.FournisseurUpdate, v.FournisseurDelete),
     *crud("approvisionnement", v.ApproList, v.ApproCreate, v.ApproUpdate, v.ApproDelete),

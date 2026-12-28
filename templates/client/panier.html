@@ -18,14 +18,14 @@
       <div class="list-group list-group-flush">
       {% for l in lignes %}{% with p=l.produit %}
         <div class="list-group-item ligne-panier {% if l.erreur %}bg-danger-subtle{% endif %}"
-             data-prix="{{ p.prix_vente|stringformat:'s' }}" data-min="{{ p.quantite_min|stringformat:'s' }}"
+             data-prix="{{ l.prix|stringformat:'s' }}" data-min="{{ p.quantite_min|stringformat:'s' }}"
              data-stock="{{ p.stock_calc|stringformat:'s' }}" data-unite="{{ p.unite }}" data-nom="{{ p.nom }}">
           <div class="d-flex flex-wrap align-items-center gap-3">
             <div class="mini-vignette" style="background:linear-gradient(135deg,{{ p.categorie.couleur }}12,{{ p.categorie.couleur }}30)">
               {% if p.image %}<img src="{{ p.image.url }}" alt="" loading="lazy" decoding="async">{% else %}{{ p.emoji }}{% endif %}</div>
             <div class="flex-grow-1" style="min-width:160px">
-              <div class="fw-bold">{{ p.nom }}</div>
-              <div class="small text-muted">{{ p.prix_vente|money }} / {{ p.get_unite_display|lower }} · min. {{ p.quantite_min|qty }} {{ p.unite }}</div>
+              <div class="fw-bold">{{ p.nom }}{% if l.promo %} <span class="badge badge-promo">-{{ l.promo.remise|qty }} %</span>{% endif %}</div>
+              <div class="small text-muted">{% if l.promo %}<s>{{ p.prix_vente|money:"" }}</s> <b class="text-promo">{{ l.prix|money }}</b>{% else %}{{ p.prix_vente|money }}{% endif %} / {{ p.get_unite_display|lower }} · min. {{ p.quantite_min|qty }} {{ p.unite }}</div>
               <div class="small text-danger fw-semibold erreur {% if not l.erreur %}d-none{% endif %}"><i class="bi bi-exclamation-triangle"></i> <span>{{ l.erreur|default:'' }}</span></div>
             </div>
             <div class="input-group input-group-sm qte" style="width:170px">
@@ -54,13 +54,58 @@
         <div class="d-flex justify-content-between align-items-baseline mb-3"><span class="fw-semibold">Total à payer</span><span class="fs-4 fw-bold text-vert" id="total">{{ total|money }}</span></div>
 
         {% if user.is_authenticated and client %}
-          <label class="form-label">Adresse de livraison</label>
-          <input name="adresse_livraison" class="form-control mb-2" value="{{ client.adresse|default:client.ville }}">
-          <label class="form-label">Note (facultatif)</label>
-          <textarea name="notes" rows="2" class="form-control mb-3" placeholder="Heure de livraison, précisions…"></textarea>
-          <button class="btn btn-success btn-lg w-100 btn-commander"><i class="bi bi-bag-check"></i> Commander</button>
+          <div class="zone-livraison mb-3"><i class="bi bi-geo-alt-fill"></i> Livraison disponible <b>uniquement à Conakry</b></div>
+
+          <div class="form-label fw-semibold mb-1">Mode de livraison</div>
+          <div class="choix-mode mb-2">
+            <label class="mode-carte"><input type="radio" name="mode_livraison" value="programmee" {% if liv.mode != 'express' or not express_ok %}checked{% endif %}>
+              <span><i class="bi bi-calendar-check"></i> <b>Programmée</b><small>Date et créneau au choix</small></span></label>
+            <label class="mode-carte {% if not express_ok %}indispo{% endif %}"><input type="radio" name="mode_livraison" value="express" {% if liv.mode == 'express' and express_ok %}checked{% endif %} {% if not express_ok %}disabled{% endif %}>
+              <span><i class="bi bi-lightning-charge-fill"></i> <b>Express</b><small>{% if express_ok %}Sous 2 à 4 h{% else %}De {{ express_de }} h à {{ express_a }} h{% endif %}</small></span></label>
+          </div>
+          <div class="row g-2 mb-2" id="champs-programmee">
+            <div class="col-6"><label class="form-label small mb-1">Date</label>
+              <input type="date" name="date_livraison" class="form-control form-control-sm" value="{{ liv.jour }}" min="{{ date_min|date:'Y-m-d' }}" max="{{ date_max|date:'Y-m-d' }}"></div>
+            <div class="col-6"><label class="form-label small mb-1">Créneau</label>
+              <select name="creneau" class="form-select form-select-sm">{% for k, l in creneaux %}<option value="{{ k }}" {% if liv.creneau == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-12"><label class="form-label small mb-1">Commune (Conakry)</label>
+              <select name="commune" class="form-select form-select-sm"><option value="">— Choisir la commune —</option>
+                {% for k, l in communes %}<option value="{{ k }}" {% if liv.commune == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+            <div class="col-12"><label class="form-label small mb-1">Adresse</label>
+              <input name="adresse_livraison" class="form-control form-control-sm" value="{{ liv.adresse }}" placeholder="Quartier, rue, repère"></div>
+          </div>
+          <label class="form-label small mb-1">Note (facultatif)</label>
+          <textarea name="notes" rows="2" class="form-control form-control-sm mb-3" placeholder="Précisions pour le livreur…"></textarea>
+
+          <div class="confirmations mb-3">
+            <div class="form-check"><input class="form-check-input" type="checkbox" name="confirme_conakry" id="confirme_conakry">
+              <label class="form-check-label small" for="confirme_conakry">{{ texte_conakry }}</label></div>
+            <div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="accepte_cgv" id="accepte_cgv">
+              <label class="form-check-label small" for="accepte_cgv">{{ texte_cgv }}
+                <a href="#" data-bs-toggle="modal" data-bs-target="#modal-annulation">Voir les délais d'annulation</a></label></div>
+          </div>
+          <button class="btn btn-success btn-lg w-100 btn-commander" id="btn-commander"><i class="bi bi-bag-check"></i> Commander</button>
           <div class="small text-danger mt-2 d-none" id="msg-erreurs">Corrigez les quantités en rouge pour pouvoir commander.</div>
-          <div class="small text-muted mt-3"><i class="bi bi-info-circle"></i> Votre commande est confirmée immédiatement : vous recevez votre reçu et pouvez payer aussitôt.</div>
+          <div class="small text-muted mt-2 d-none" id="msg-confirmer"><i class="bi bi-info-circle"></i> Cochez les deux confirmations ci-dessus pour commander.</div>
+
+          <div class="separateur-ou my-3"><span>ou</span></div>
+          <button class="btn btn-outline-success w-100" type="button" data-bs-toggle="collapse" data-bs-target="#bloc-abonnement" aria-expanded="false">
+            <i class="bi bi-arrow-repeat"></i> Recevoir ce panier régulièrement</button>
+          <div class="collapse" id="bloc-abonnement"><div class="bloc-abonnement mt-2">
+            <div class="small text-muted mb-2">Abonnez-vous : ce panier est livré automatiquement, au même créneau et à la même adresse. Vous pouvez le mettre en pause ou le résilier à tout moment.</div>
+            <div class="choix-mode mb-2">
+              {% for k, l in frequences %}<label class="mode-carte"><input type="radio" name="frequence" value="{{ k }}" {% if forloop.first %}checked{% endif %}>
+                <span><i class="bi {% if k == 'hebdo' %}bi-calendar-week{% else %}bi-calendar-month{% endif %}"></i> <b>{{ l }}</b></span></label>{% endfor %}
+            </div>
+            <div class="mb-2" id="champ-jour-semaine"><label class="form-label small mb-1">Jour de livraison</label>
+              <select name="jour_semaine" class="form-select form-select-sm">{% for k, l in jours %}<option value="{{ k }}" {% if k == 5 %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+            <div class="mb-2 d-none" id="champ-jour-mois"><label class="form-label small mb-1">Jour du mois</label>
+              <select name="jour_mois" class="form-select form-select-sm">{% for j in jours_mois %}<option value="{{ j }}">Le {{ j }}{% if j == 1 %}er{% endif %} du mois</option>{% endfor %}</select></div>
+            <button class="btn btn-success w-100 btn-commander" name="action" value="abonner" formaction="{% url 'abonnement_creer' %}"><i class="bi bi-arrow-repeat"></i> M'abonner</button>
+            <div class="form-text">Le créneau, la commune, l'adresse et les deux confirmations ci-dessus sont utilisés. Chaque commande est créée 2 jours avant la livraison et vous est notifiée.</div>
+          </div></div>
         {% elif user.is_authenticated %}
           <div class="alert alert-warning small mb-0">Ce compte est un compte de gestion. Connectez-vous avec un compte client pour commander.</div>
         {% else %}
@@ -82,6 +127,7 @@
   <a href="{% url 'boutique' %}" class="btn btn-success"><i class="bi bi-shop"></i> Aller à la boutique</a>
 </div></div>
 {% endif %}
+{% include "client/_modal_annulation.html" %}
 {% endblock %}
 
 {% block scripts %}
@@ -112,7 +158,28 @@ function recalculer() {
   document.querySelectorAll('.btn-commander').forEach(b => b.disabled = erreurs > 0);
   const msg = document.getElementById('msg-erreurs');
   if (msg) msg.classList.toggle('d-none', !erreurs);
+  const mc = document.getElementById('msg-confirmer');
+  if (mc) mc.classList.toggle('d-none', !!erreurs || confirmations());
 }
+// Les deux confirmations (zone Conakry + conditions d'annulation) sont obligatoires
+function confirmations() {
+  const a = document.getElementById('confirme_conakry'), b = document.getElementById('accepte_cgv');
+  return !a || (a.checked && b.checked);
+}
+document.querySelectorAll('#confirme_conakry, #accepte_cgv').forEach(c => c.addEventListener('change', () => { recalculer(); if (confirmations()) document.querySelector('.confirmations').classList.remove('a-cocher'); }));
+// Champs date / créneau seulement pour la livraison programmée
+const majMode = () => {
+  const m = document.querySelector('[name=mode_livraison]:checked');
+  const bloc = document.getElementById('champs-programmee');
+  if (m && bloc) bloc.classList.toggle('d-none', m.value === 'express');
+};
+document.querySelectorAll('[name=mode_livraison]').forEach(r => r.addEventListener('change', majMode)); majMode();
+const majFreq = () => {
+  const f = document.querySelector('[name=frequence]:checked'); if (!f) return;
+  document.getElementById('champ-jour-semaine').classList.toggle('d-none', f.value !== 'hebdo');
+  document.getElementById('champ-jour-mois').classList.toggle('d-none', f.value !== 'mensuel');
+};
+document.querySelectorAll('[name=frequence]').forEach(r => r.addEventListener('change', majFreq)); majFreq();
 lignes.forEach(l => {
   const champ = l.querySelector('input'), min = parseFloat(l.dataset.min), pas = min >= 1 ? 1 : min;
   l.querySelector('.plus').onclick = () => { champ.value = fmtQ((parseFloat(champ.value) || 0) + pas); recalculer(); };
@@ -120,11 +187,29 @@ lignes.forEach(l => {
   champ.addEventListener('input', recalculer);
 });
 document.getElementById('form-panier')?.addEventListener('submit', e => {
-  if (e.submitter && e.submitter.classList.contains('btn-commander')) {
-    e.submitter.disabled = true;
-    e.submitter.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Envoi de la commande…';
+  const b = e.submitter;
+  if (b && b.classList.contains('btn-commander')) {
+    const commune = document.querySelector('[name=commune]'), adresse = document.querySelector('[name=adresse_livraison]');
+    const manque = [commune && !commune.value && commune, adresse && !adresse.value.trim() && adresse].filter(Boolean);
+    if (manque.length) {                // commune ou adresse vide : on le montre clairement
+      e.preventDefault();
+      manque.forEach(c => c.classList.add('is-invalid'));
+      manque[0].scrollIntoView({ behavior: 'smooth', block: 'center' }); manque[0].focus();
+      window.toast && toast('Livraison à compléter', 'Choisissez votre commune de Conakry et indiquez votre adresse.', null, 'erreur');
+      return;
+    }
+    if (!confirmations()) {             // confirmations manquantes : on le signale au lieu de ne rien faire
+      e.preventDefault();
+      const zone = document.querySelector('.confirmations');
+      zone.classList.add('a-cocher'); zone.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      window.toast && toast('Confirmations requises', 'Cochez les deux cases (livraison à Conakry et conditions d\'annulation).', null, 'erreur');
+      return;
+    }
+    // désactivé juste après l'envoi : le formulaire part bien vers la bonne adresse
+    setTimeout(() => { b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Envoi…'; }, 0);
   }
 });
+document.querySelectorAll('[name=commune], [name=adresse_livraison]').forEach(c => c.addEventListener('input', () => c.classList.remove('is-invalid')));
 recalculer();
 // Visiteur non connecté : on enregistre les quantités puis on ouvre le modal de connexion / création de compte
 document.querySelectorAll('[data-sauver-puis]').forEach(b => b.addEventListener('click', async () => {

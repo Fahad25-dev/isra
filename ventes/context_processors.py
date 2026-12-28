@@ -1,4 +1,4 @@
-from .models import Client, Commande, Paiement, Produit
+from .models import Client, Commande, Paiement, Produit, Promotion
 
 
 def notifications(request):
@@ -15,5 +15,6 @@ def notifications(request):
         alertes = [p for p in Produit.avec_stock() if p.stock_calc <= p.seuil_alerte]
         ctx.update(notif_alertes=alertes[:5], notif_nb_alertes=len(alertes),
                    notif_nb_attente=Commande.objects.filter(statut=Commande.EN_ATTENTE).count(),
-                   notif_nb_paiements=Paiement.objects.filter(statut=Paiement.EN_VERIFICATION).count())
+                   notif_nb_paiements=Paiement.objects.filter(statut=Paiement.EN_VERIFICATION).count(),
+                   notif_nb_promos=Promotion.en_cours().count())
     return ctx

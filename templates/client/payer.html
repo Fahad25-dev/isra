@@ -30,7 +30,7 @@
       {% for e in form.reference.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
     </div>
     <button class="btn btn-success btn-lg w-100"><i class="bi bi-shield-check"></i> Confirmer le paiement de {{ facture.reste_a_payer|money }}</button>
-    <div class="small text-muted mt-3 text-center">Votre paiement sera vérifié par Azirate, puis vous recevrez une notification de confirmation.</div>
+    <div class="small text-muted mt-3 text-center">Votre paiement est confirmé immédiatement : votre commande passe aussitôt au statut « Payée ».</div>
   </form>
 </div></div>
 </div></div>

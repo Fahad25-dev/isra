@@ -41,7 +41,7 @@ def attr(obj, path):
 
 
 STATUT_COULEURS = {
-    "en_attente": "warning", "confirmee": "info", "en_livraison": "primary", "livree": "success",
+    "en_attente": "warning", "confirmee": "info", "en_preparation": "warning", "en_livraison": "primary", "livree": "success",
     "annulee": "danger", "impayee": "danger", "partielle": "warning", "payee": "success",
 }
 

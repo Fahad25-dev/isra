@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}Abonnements{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h3 class="page-titre"><i class="bi bi-arrow-repeat"></i> Abonnements</h3>
+  <form method="post" action="{% url 'abonnement_generer' %}">{% csrf_token %}
+    <button class="btn btn-success" title="Crée les commandes des livraisons des 2 prochains jours"><i class="bi bi-lightning-charge"></i> Générer les commandes à venir</button></form>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg"><a href="?statut=actif" class="card kpi lien-kpi {% if statut == 'actif' %}actif{% endif %}"><div class="ico"><i class="bi bi-arrow-repeat"></i></div><div><div class="valeur">{{ stats.actifs }}</div><div class="libelle">Actifs</div></div></a></div>
+  <div class="col-6 col-lg"><a href="?statut=actif&frequence=hebdo" class="card kpi lien-kpi {% if frequence == 'hebdo' %}actif{% endif %}"><div class="ico marine"><i class="bi bi-calendar-week"></i></div><div><div class="valeur">{{ stats.hebdo }}</div><div class="libelle">Chaque semaine</div></div></a></div>
+  <div class="col-6 col-lg"><a href="?statut=actif&frequence=mensuel" class="card kpi lien-kpi {% if frequence == 'mensuel' %}actif{% endif %}"><div class="ico bleu"><i class="bi bi-calendar-month"></i></div><div><div class="valeur">{{ stats.mensuel }}</div><div class="libelle">Chaque mois</div></div></a></div>
+  <div class="col-6 col-lg"><div class="card kpi"><div class="ico orange"><i class="bi bi-truck"></i></div><div><div class="valeur">{{ stats.semaine }}</div><div class="libelle">Livraisons sous 7 jours</div></div></div></div>
+  <div class="col-6 col-lg"><a href="?statut=pause" class="card kpi lien-kpi {% if statut == 'pause' %}actif{% endif %}"><div class="ico rouge"><i class="bi bi-pause-circle"></i></div><div><div class="valeur">{{ stats.pause }}</div><div class="libelle">En pause</div></div></a></div>
+</div>
+<div class="card"><div class="card-body">
+  <form class="row g-2 align-items-center mb-3" method="get">
+    <div class="col-md-4"><div class="input-group"><span class="input-group-text bg-white"><i class="bi bi-search text-vert"></i></span>
+      <input name="q" value="{{ q }}" class="form-control" placeholder="Client, adresse…"></div></div>
+    <div class="col-md-3"><select name="statut" class="form-select" onchange="this.form.submit()"><option value="">— Tous les statuts —</option>
+      {% for k, l in statuts %}<option value="{{ k }}" {% if statut == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><select name="frequence" class="form-select" onchange="this.form.submit()"><option value="">— Toutes fréquences —</option>
+      {% for k, l in frequences %}<option value="{{ k }}" {% if frequence == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-auto"><button class="btn btn-outline-success"><i class="bi bi-funnel"></i></button> <a href="?" class="btn btn-link text-muted">Réinitialiser</a></div>
+  </form>
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Client</th><th>Rythme</th><th>Produits</th><th>Livraison</th><th>Prochaine</th><th class="text-end">Estimé</th><th>Statut</th><th></th></tr></thead>
+    <tbody>
+    {% for a in page %}
+      <tr class="{% if a.statut == 'resilie' %}opacity-50{% endif %}">
+        <td><a href="{% url 'client_detail' a.client_id %}" class="fw-semibold">{{ a.client }}</a><div class="small text-muted">#{{ a.pk }} · {{ a.nb_commandes }} commande(s)</div></td>
+        <td class="small">{{ a.libelle_rythme }}</td>
+        <td class="small">{% for l in a.lignes.all|slice:":3" %}{{ l.produit.nom }} ×{{ l.quantite|qty }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if a.lignes.all|length > 3 %}…{% endif %}</td>
+        <td class="small">{{ a.get_creneau_display }}<br><span class="text-muted">{{ a.get_commune_display }} — {{ a.adresse|truncatechars:30 }}</span></td>
+        <td class="small fw-semibold text-nowrap">{% if a.statut == 'actif' %}{{ a.prochaine_livraison|date:"D d/m" }}{% else %}—{% endif %}</td>
+        <td class="text-end small">{{ a.total_estime|money }}</td>
+        <td>{% if a.statut == 'actif' %}<span class="badge badge-soft badge-soft-success">Actif</span>{% elif a.statut == 'pause' %}<span class="badge badge-soft badge-soft-warning">En pause</span>{% else %}<span class="badge badge-soft badge-soft-secondary">Résilié</span>{% endif %}</td>
+        <td class="text-end text-nowrap">
+          {% if a.statut == 'actif' %}<form method="post" action="{% url 'abonnement_gerer' a.pk 'pause' %}" class="d-inline">{% csrf_token %}<input type="hidden" name="suivant" value="{{ request.get_full_path }}"><button class="btn btn-sm btn-outline-warning" title="Mettre en pause"><i class="bi bi-pause-circle"></i></button></form>
+          {% elif a.statut == 'pause' %}<form method="post" action="{% url 'abonnement_gerer' a.pk 'reprendre' %}" class="d-inline">{% csrf_token %}<input type="hidden" name="suivant" value="{{ request.get_full_path }}"><button class="btn btn-sm btn-outline-success" title="Reprendre"><i class="bi bi-play-circle"></i></button></form>{% endif %}
+          {% if a.statut != 'resilie' %}<form method="post" action="{% url 'abonnement_gerer' a.pk 'resilier' %}" class="d-inline" onsubmit="return confirm('Résilier cet abonnement ?')">{% csrf_token %}<input type="hidden" name="suivant" value="{{ request.get_full_path }}"><button class="btn btn-sm btn-outline-danger" title="Résilier"><i class="bi bi-x-circle"></i></button></form>{% endif %}
+        </td>
+      </tr>
+    {% empty %}<tr><td colspan="8" class="text-center text-muted py-4"><i class="bi bi-arrow-repeat fs-3 d-block"></i>Aucun abonnement pour le moment.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% include "ventes/_pagination.html" with page_obj=page %}
+</div></div>
+{% endblock %}

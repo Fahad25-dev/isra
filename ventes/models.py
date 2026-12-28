@@ -7,6 +7,8 @@ from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
 
+from . import livraison
+
 ZERO = Value(Decimal("0"), output_field=DecimalField(max_digits=18, decimal_places=2))
 
 
@@ -127,6 +129,9 @@ class Produit(models.Model):
         "Quantité minimum à commander", max_digits=14, decimal_places=2, default=1,
         help_text="Un client ne pourra pas commander moins que cette quantité (dans l'unité du produit).")
     actif = models.BooleanField("Actif (visible en boutique)", default=True)
+    masque_bandeau = models.BooleanField(
+        "Masqué du bandeau des promotions", default=False,
+        help_text="La remise s'applique toujours, mais le produit n'apparaît pas dans le bandeau défilant.")
     date_creation = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -229,11 +234,11 @@ class Fournisseur(models.Model):
 
 
 class Commande(models.Model):
-    EN_ATTENTE, CONFIRMEE, EN_LIVRAISON, LIVREE, ANNULEE = (
-        "en_attente", "confirmee", "en_livraison", "livree", "annulee")
+    EN_ATTENTE, CONFIRMEE, EN_PREPARATION, EN_LIVRAISON, LIVREE, ANNULEE = (
+        "en_attente", "confirmee", "en_preparation", "en_livraison", "livree", "annulee")
     STATUTS = [
-        (EN_ATTENTE, "En attente"), (CONFIRMEE, "Confirmée"), (EN_LIVRAISON, "En livraison"),
-        (LIVREE, "Livrée"), (ANNULEE, "Annulée"),
+        (EN_ATTENTE, "En attente"), (CONFIRMEE, "Confirmée"), (EN_PREPARATION, "En préparation"),
+        (EN_LIVRAISON, "En livraison"), (LIVREE, "Livrée"), (ANNULEE, "Annulée"),
     ]
     numero = models.CharField("N° commande", max_length=30, unique=True, blank=True, null=True)
     client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="commandes")
@@ -243,6 +248,22 @@ class Commande(models.Model):
     notes = models.TextField("Notes", blank=True)
     en_ligne = models.BooleanField("Passée en ligne par le client", default=False)
     date_creation = models.DateTimeField(auto_now_add=True, null=True)
+    # Livraison (Conakry uniquement)
+    mode_livraison = models.CharField("Mode de livraison", max_length=20, choices=livraison.MODES, blank=True)
+    date_livraison = models.DateField("Date de livraison", null=True, blank=True)
+    creneau = models.CharField("Créneau", max_length=20, choices=livraison.CRENEAUX, blank=True)
+    commune = models.CharField("Commune (Conakry)", max_length=20, choices=livraison.COMMUNES, blank=True)
+    conditions_acceptees_le = models.DateTimeField("CGV et zone de livraison acceptées le", null=True, blank=True)
+    abonnement = models.ForeignKey("Abonnement", on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="commandes", verbose_name="Abonnement")
+    # Annulation
+    date_annulation = models.DateTimeField("Annulée le", null=True, blank=True)
+    annulee_par = models.CharField("Annulée par", max_length=10, blank=True,
+                                   choices=[("client", "Client"), ("admin", "Azirate")])
+    motif_annulation = models.CharField("Motif d'annulation", max_length=255, blank=True)
+    taux_remboursement = models.PositiveSmallIntegerField("Remboursement (%)", null=True, blank=True)
+    montant_a_rembourser = models.DecimalField("Montant à rembourser", max_digits=14, decimal_places=2, default=0)
+    rembourse = models.BooleanField("Remboursement effectué", default=False)
 
     class Meta:
         ordering = ["-date", "-id"]
@@ -263,6 +284,13 @@ class Commande(models.Model):
     @property
     def total(self):
         return sum((l.montant for l in self.lignes.all()), Decimal("0"))
+
+    @property
+    def debut_livraison(self):
+        return livraison.debut_creneau(self.date_livraison, self.creneau)
+
+    def conditions_annulation(self):
+        return livraison.conditions_annulation(self)
 
 
 class LigneCommande(models.Model):
@@ -402,7 +430,7 @@ class Notification(models.Model):
     def __str__(self):
         return self.titre
 
-    ICONES = {"commande": ("bi-cart-check", "#fef3c7", "#b45309"), "validation": ("bi-check2-circle", "#dcfce7", "#15803d"),
+    ICONES = {"commande": ("bi-cart-check", "#fef3c7", "#b45309"), "validation": ("bi-check2-circle", "#e4f3e2", "#2f7d33"),
               "paiement": ("bi-wallet2", "#e0f2fe", "#0369a1"), "refus": ("bi-x-circle", "#fee2e2", "#b91c1c"),
               "info": ("bi-info-circle", "#f1f5f9", "#475569")}
 
@@ -420,3 +448,131 @@ class Notification(models.Model):
     def au_client(cls, client, titre, message="", lien="", type="info"):
         if client and client.user_id:
             cls.objects.create(destinataire_id=client.user_id, titre=titre, message=message, lien=lien, type=type)
+
+
+class Promotion(models.Model):
+    """Remise en pourcentage sur une sélection de produits, valable sur une période donnée."""
+    A_VENIR, EN_COURS, TERMINEE, DESACTIVEE = "a_venir", "en_cours", "terminee", "desactivee"
+    STATUTS = [(A_VENIR, "À venir"), (EN_COURS, "En cours"), (TERMINEE, "Terminée"), (DESACTIVEE, "Désactivée")]
+
+    nom = models.CharField("Nom de la promotion", max_length=120)
+    description = models.CharField("Accroche (affichée sur le site)", max_length=200, blank=True)
+    remise = models.DecimalField("Remise (%)", max_digits=5, decimal_places=2,
+                                 help_text="Pourcentage retiré du prix de vente, par exemple 15.")
+    date_debut = models.DateTimeField("Début")
+    date_fin = models.DateTimeField("Fin")
+    produits = models.ManyToManyField(Produit, related_name="promotions", verbose_name="Produits en promotion")
+    actif = models.BooleanField("Active", default=True,
+                                help_text="Décochez pour suspendre la promotion sans la supprimer.")
+    date_creation = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date_debut", "-id"]
+        indexes = [models.Index(fields=["actif", "date_debut", "date_fin"])]
+
+    def __str__(self):
+        return self.nom
+
+    @classmethod
+    def en_cours(cls):
+        now = timezone.now()
+        return cls.objects.filter(actif=True, date_debut__lte=now, date_fin__gt=now)
+
+    @property
+    def statut(self):
+        now = timezone.now()
+        if not self.actif:
+            return self.DESACTIVEE
+        if now < self.date_debut:
+            return self.A_VENIR
+        if now >= self.date_fin:
+            return self.TERMINEE
+        return self.EN_COURS
+
+    def get_statut_display(self):
+        return dict(self.STATUTS)[self.statut]
+
+    @property
+    def progression(self):
+        """Part de la période déjà écoulée, en % (0 à 100)."""
+        total = (self.date_fin - self.date_debut).total_seconds()
+        if total <= 0:
+            return 100
+        ecoule = (timezone.now() - self.date_debut).total_seconds()
+        return round(max(0, min(100, ecoule * 100 / total)), 1)
+
+    def prix(self, produit):
+        return (produit.prix_vente * (Decimal("100") - self.remise) / Decimal("100")).quantize(Decimal("1"))
+
+
+def promotions_actives():
+    """{produit_id: promotion} pour les promotions en cours — la plus forte remise l'emporte."""
+    meilleures = {}
+    for promo in Promotion.en_cours().prefetch_related("produits"):
+        for p in promo.produits.all():
+            if p.pk not in meilleures or promo.remise > meilleures[p.pk].remise:
+                meilleures[p.pk] = promo
+    return meilleures
+
+
+class Abonnement(models.Model):
+    """Panier livré automatiquement chaque semaine ou chaque mois, selon le choix du client."""
+    HEBDO, MENSUEL = "hebdo", "mensuel"
+    FREQUENCES = [(HEBDO, "Chaque semaine"), (MENSUEL, "Chaque mois")]
+    ACTIF, PAUSE, RESILIE = "actif", "pause", "resilie"
+    STATUTS = [(ACTIF, "Actif"), (PAUSE, "En pause"), (RESILIE, "Résilié")]
+    JOURS = [(0, "Lundi"), (1, "Mardi"), (2, "Mercredi"), (3, "Jeudi"), (4, "Vendredi"), (5, "Samedi"),
+             (6, "Dimanche")]
+    DELAI_GENERATION = 2      # la commande est créée 2 jours avant la livraison
+
+    client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="abonnements")
+    frequence = models.CharField("Fréquence", max_length=10, choices=FREQUENCES, default=HEBDO)
+    jour_semaine = models.PositiveSmallIntegerField("Jour de livraison", choices=JOURS, default=5)
+    jour_mois = models.PositiveSmallIntegerField("Jour du mois", default=1,
+                                                 help_text="De 1 à 28, pour une livraison chaque mois.")
+    creneau = models.CharField("Créneau", max_length=20, choices=livraison.CRENEAUX, default="matin")
+    commune = models.CharField("Commune (Conakry)", max_length=20, choices=livraison.COMMUNES)
+    adresse = models.CharField("Adresse de livraison", max_length=255)
+    prochaine_livraison = models.DateField("Prochaine livraison")
+    statut = models.CharField("Statut", max_length=10, choices=STATUTS, default=ACTIF)
+    notes = models.CharField("Note", max_length=255, blank=True)
+    date_creation = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["statut", "prochaine_livraison", "-id"]
+        indexes = [models.Index(fields=["statut", "prochaine_livraison"])]
+
+    def __str__(self):
+        return f"Abonnement #{self.pk} · {self.client}"
+
+    @property
+    def libelle_rythme(self):
+        if self.frequence == self.HEBDO:
+            return f"Chaque {self.get_jour_semaine_display().lower()}"
+        return "Le 1er de chaque mois" if self.jour_mois == 1 else f"Le {self.jour_mois} de chaque mois"
+
+    @property
+    def total_estime(self):
+        return sum((l.produit.prix_vente * l.quantite for l in self.lignes.all()), Decimal("0"))
+
+    def date_suivante(self, apres):
+        """Première date de livraison strictement après « apres » selon le rythme choisi."""
+        from datetime import date, timedelta
+        if self.frequence == self.HEBDO:
+            j = apres + timedelta(days=1)
+            return j + timedelta(days=(self.jour_semaine - j.weekday()) % 7)
+        annee, mois = apres.year, apres.month
+        if apres.day >= self.jour_mois:
+            mois += 1
+            if mois > 12:
+                annee, mois = annee + 1, 1
+        return date(annee, mois, self.jour_mois)
+
+
+class LigneAbonnement(models.Model):
+    abonnement = models.ForeignKey(Abonnement, on_delete=models.CASCADE, related_name="lignes")
+    produit = models.ForeignKey(Produit, on_delete=models.CASCADE, related_name="lignes_abonnement")
+    quantite = models.DecimalField("Quantité", max_digits=14, decimal_places=2)
+
+    class Meta:
+        unique_together = [("abonnement", "produit")]

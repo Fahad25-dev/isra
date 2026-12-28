@@ -15,8 +15,10 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from . import livraison
 from .forms import InscriptionForm, PaiementClientForm
-from .models import Categorie, Client, Commande, Facture, LigneCommande, Notification, Paiement, Produit
+from .models import (Abonnement, Categorie, Client, Commande, Facture, LigneCommande, Notification, Paiement,
+                     Produit, promotions_actives)
 from .views import paginer
 
 PANIER = "panier"   # clé de session : {"<produit_id>": "<quantité>"}
@@ -47,6 +49,7 @@ def contenu_panier(request):
     """Lignes du panier avec produits, stocks et erreurs éventuelles."""
     panier = panier_session(request)
     produits = {str(p.pk): p for p in Produit.avec_stock().filter(pk__in=panier.keys(), actif=True)}
+    promos = promotions_actives() if produits else {}
     lignes, total = [], Decimal("0")
     for pid, qte in list(panier.items()):
         p = produits.get(pid)
@@ -56,9 +59,12 @@ def contenu_panier(request):
             continue
         qte = _dec(qte) or p.quantite_min
         erreur = verifier_quantite(p, qte)
-        montant = (qte * p.prix_vente).quantize(Decimal("0.01"))
+        promo = promos.get(p.pk)
+        prix = promo.prix(p) if promo else p.prix_vente       # prix remisé pendant une promotion
+        montant = (qte * prix).quantize(Decimal("0.01"))
         total += montant
-        lignes.append({"produit": p, "quantite": qte, "montant": montant, "erreur": erreur})
+        lignes.append({"produit": p, "quantite": qte, "prix": prix, "promo": promo,
+                       "montant": montant, "erreur": erreur})
     return lignes, total
 
 
@@ -91,10 +97,24 @@ def boutique(request):
     if q:
         produits = produits.filter(Q(nom__icontains=q) | Q(description__icontains=q) | Q(categorie__nom__icontains=q))
     categories = Categorie.objects.annotate(n=Count("produits", filter=Q(produits__actif=True))).filter(n__gt=0)
+    page = paginer(request, produits, 12)
+    promos = promotions_actives()
+    for p in page:
+        marquer_promo(p, promos)
+    # Bandeau défilant : les produits en promotion (en stock d'abord, la plus forte remise en premier)
+    en_promo = [marquer_promo(p, promos) for p in Produit.avec_stock().filter(actif=True, masque_bandeau=False, pk__in=promos.keys())]
+    en_promo.sort(key=lambda p: (p.stock_calc <= 0, -p.promo.remise, p.promo.date_fin))
     return render(request, "client/boutique.html", {
-        "page": paginer(request, produits, 12), "categories": categories, "categorie_active": cat, "q": q,
-        "panier": panier_session(request),
+        "page": page, "categories": categories, "categorie_active": cat, "q": q,
+        "panier": panier_session(request), "en_promo": en_promo,
     })
+
+
+def marquer_promo(produit, promos):
+    """Ajoute promo / prix_promo au produit pour l'affichage."""
+    produit.promo = promos.get(produit.pk)
+    produit.prix_promo = produit.promo.prix(produit) if produit.promo else None
+    return produit
 
 
 @require_POST
@@ -122,8 +142,11 @@ def panier_ajouter(request, pk):
 
 @require_POST
 def panier_retirer(request, pk):
-    panier_session(request).pop(str(pk), None)
+    panier = panier_session(request)
+    panier.pop(str(pk), None)
     request.session.modified = True
+    if _est_ajax(request):
+        return JsonResponse({"ok": True, "nb": len(panier)})
     return redirect("panier")
 
 
@@ -144,18 +167,74 @@ def panier_maj(request):
     return redirect("panier")
 
 
+LIVRAISON = "livraison"   # clé de session : derniers choix de livraison (pour pré-remplir le panier)
+
+
+def lire_livraison(request):
+    """Champs de livraison du formulaire du panier."""
+    from datetime import date
+    jour = None
+    try:
+        jour = date.fromisoformat(request.POST.get("date_livraison", ""))
+    except ValueError:
+        pass
+    return {
+        "mode": request.POST.get("mode_livraison", ""), "jour": jour,
+        "creneau": request.POST.get("creneau", ""), "commune": request.POST.get("commune", ""),
+        "adresse": request.POST.get("adresse_livraison", "").strip(),
+        "conakry": request.POST.get("confirme_conakry") == "on", "cgv": request.POST.get("accepte_cgv") == "on",
+    }
+
+
+def memoriser_livraison(request, liv):
+    request.session[LIVRAISON] = {"mode": liv["mode"], "jour": liv["jour"].isoformat() if liv["jour"] else "",
+                                  "creneau": liv["creneau"], "commune": liv["commune"], "adresse": liv["adresse"]}
+
+
+def erreurs_livraison(liv, abonnement=False):
+    erreurs = []
+    if not abonnement:
+        erreurs = livraison.verifier_livraison(liv["mode"], liv["jour"], liv["creneau"], liv["commune"], liv["adresse"])
+    else:
+        if liv["commune"] not in dict(livraison.COMMUNES):
+            erreurs.append("Choisissez votre commune : la livraison est disponible uniquement à Conakry.")
+        if not liv["adresse"]:
+            erreurs.append("Indiquez l'adresse de livraison (quartier, rue, repère).")
+        if liv["creneau"] not in dict(livraison.CRENEAUX):
+            erreurs.append("Choisissez le créneau de livraison.")
+    if not liv["conakry"]:
+        erreurs.append("Confirmez que la livraison se fait à Conakry (seule zone desservie).")
+    if not liv["cgv"]:
+        erreurs.append("Acceptez les conditions de vente et d'annulation des produits frais.")
+    return erreurs
+
+
 def panier(request):
     lignes, total = contenu_panier(request)
     client = client_de(request.user)
+    prec = request.session.get(LIVRAISON, {})
+    premiere = livraison.premiere_date_possible()
     return render(request, "client/panier.html", {
         "lignes": lignes, "total": total, "client": client,
         "a_erreurs": any(l["erreur"] for l in lignes),
+        "communes": livraison.COMMUNES, "creneaux": livraison.CRENEAUX,
+        "express_ok": livraison.express_disponible(), "express_de": livraison.EXPRESS_DE, "express_a": livraison.EXPRESS_A,
+        "date_min": premiere, "date_max": timezone.localdate() + timedelta(days=livraison.JOURS_MAX),
+        "liv": {"mode": prec.get("mode") or "programmee", "jour": prec.get("jour") or premiere.isoformat(),
+                "creneau": prec.get("creneau") or "matin",
+                "commune": prec.get("commune") or (client.ville.lower() if client and client.ville else ""),
+                "adresse": prec.get("adresse") or (client.adresse if client else "")},
+        "texte_cgv": livraison.TEXTE_CGV, "texte_conakry": livraison.TEXTE_CONAKRY,
+        "jours": Abonnement.JOURS, "frequences": Abonnement.FREQUENCES, "jours_mois": range(1, 29),
     })
 
 
 @require_POST
 def commander(request):
     """Bouton « Commander » du panier : enregistre les quantités puis passe la commande."""
+    if request.POST.get("action") == "abonner":      # « M'abonner » arrivé ici : c'est un abonnement
+        from .abonnements import abonnement_creer
+        return abonnement_creer(request)
     enregistrer_quantites(request)
     if not request.user.is_authenticated:
         messages.info(request, "Connectez-vous ou créez votre compte pour finaliser la commande : votre panier est conservé.")
@@ -168,20 +247,25 @@ def commander(request):
     if not lignes:
         messages.error(request, "Votre panier est vide.")
         return redirect("boutique")
-    erreurs = [f"{l['produit'].nom} : {l['erreur']}" for l in lignes if l["erreur"]]
+    liv = lire_livraison(request)
+    memoriser_livraison(request, liv)
+    erreurs = [f"{l['produit'].nom} : {l['erreur']}" for l in lignes if l["erreur"]] + erreurs_livraison(liv)
     if erreurs:
         for e in erreurs:
             messages.error(request, e)
         return redirect("panier")
 
+    express = liv["mode"] == livraison.EXPRESS
     with transaction.atomic():
         cmd = Commande.objects.create(
             client=client, statut=Commande.CONFIRMEE, en_ligne=True,   # confirmée automatiquement
-            adresse_livraison=request.POST.get("adresse_livraison", "").strip() or client.adresse or client.ville,
-            notes=request.POST.get("notes", "").strip(),
+            adresse_livraison=liv["adresse"], notes=request.POST.get("notes", "").strip(),
+            mode_livraison=liv["mode"], commune=liv["commune"],
+            date_livraison=timezone.localdate() if express else liv["jour"],
+            creneau="" if express else liv["creneau"], conditions_acceptees_le=timezone.now(),
         )
         LigneCommande.objects.bulk_create([
-            LigneCommande(commande=cmd, produit=l["produit"], quantite=l["quantite"], prix_unitaire=l["produit"].prix_vente)
+            LigneCommande(commande=cmd, produit=l["produit"], quantite=l["quantite"], prix_unitaire=l["prix"])
             for l in lignes])
         # Pas d'étape de validation : la facture est créée tout de suite, le client peut payer
         Facture.objects.create(commande=cmd, date_echeance=timezone.localdate() + timedelta(days=30))
@@ -190,7 +274,10 @@ def commander(request):
             f"{client.nom} · {len(lignes)} produit(s) · {total:,.0f} GNF · confirmée automatiquement".replace(",", " "),
             reverse("commande_detail", args=[cmd.pk]), "commande")
     request.session[PANIER] = {}
-    messages.success(request, f"Merci ! Votre commande {cmd.numero} est confirmée. Voici votre reçu : vous pouvez payer dès maintenant.")
+    cond = cmd.conditions_annulation()
+    limite = (f" Annulation gratuite possible jusqu'à {timezone.localtime(cond['limite_gratuite']):%H:%M le %d/%m}."
+              if cond["limite_gratuite"] else "")
+    messages.success(request, f"Merci ! Votre commande {cmd.numero} est confirmée. Voici votre reçu : vous pouvez payer dès maintenant.{limite}")
     return redirect("client_commande", pk=cmd.pk)
 
 
@@ -265,12 +352,15 @@ def espace_client(request):
     if not client:
         messages.error(request, "Aucun profil client n'est associé à ce compte.")
         return redirect("boutique")
+    from .abonnements import generer_sans_bloquer
+    generer_sans_bloquer()
     cmds = client.commandes.select_related("facture").prefetch_related("lignes", "facture__paiements")
     return render(request, "client/espace.html", {
+        "nb_abonnements": client.abonnements.filter(statut=Abonnement.ACTIF).count(),
         "client": client, "dernieres": cmds[:5],
         "nb_total": cmds.count(),
         "nb_payees": cmds.filter(facture__statut=Facture.PAYEE).count(),
-        "a_payer": [c for c in cmds.filter(statut__in=[Commande.CONFIRMEE, Commande.EN_LIVRAISON, Commande.LIVREE])
+        "a_payer": [c for c in cmds.filter(statut__in=[Commande.CONFIRMEE, Commande.EN_PREPARATION, Commande.EN_LIVRAISON, Commande.LIVREE])
                     if hasattr(c, "facture") and c.facture.statut != Facture.PAYEE][:5],
     })
 
@@ -295,40 +385,64 @@ def client_commande(request, pk):
     etapes = [
         ("Commande confirmée", True),
         ("Payée", bool(facture and facture.statut == Facture.PAYEE)),
+        ("En préparation", cmd.statut in (Commande.EN_PREPARATION, Commande.EN_LIVRAISON, Commande.LIVREE)),
         ("En livraison", cmd.statut in (Commande.EN_LIVRAISON, Commande.LIVREE)),
         ("Livrée", cmd.statut == Commande.LIVREE),
     ]
+    cond = cmd.conditions_annulation()
     return render(request, "client/recu.html", {
-        "cmd": cmd, "facture": facture, "etapes": etapes, "peut_annuler": peut_annuler(cmd),
+        "cmd": cmd, "facture": facture, "etapes": etapes, "peut_annuler": cond["possible"], "cond": cond,
+        "a_rembourser": livraison.montant_rembourse(cmd, cond["taux"]) if cond["possible"] else 0,
         "peut_payer": bool(facture and facture.reste_a_payer > 0 and facture.montant_en_verification == 0
                            and cmd.statut != Commande.ANNULEE),
     })
 
 
 def peut_annuler(cmd):
-    """Le client peut annuler tant que rien n'est payé (ni déclaré) et que la livraison n'a pas commencé."""
-    if cmd.statut not in (Commande.EN_ATTENTE, Commande.CONFIRMEE):
-        return False
-    facture = getattr(cmd, "facture", None) if hasattr(cmd, "facture") else None
-    return not (facture and facture.paiements.exclude(statut=Paiement.REJETE).exists())
+    return cmd.conditions_annulation()["possible"]
+
+
+def annuler_commande(cmd, par, taux, motif=""):
+    """Annule la commande selon la grille : calcule le remboursement, clôt les paiements en attente."""
+    a_rembourser = livraison.montant_rembourse(cmd, taux)
+    with transaction.atomic():
+        cmd.statut = Commande.ANNULEE
+        cmd.date_annulation = timezone.now()
+        cmd.annulee_par, cmd.motif_annulation = par, motif[:255]
+        cmd.taux_remboursement, cmd.montant_a_rembourser = taux, a_rembourser
+        cmd.save(update_fields=["statut", "date_annulation", "annulee_par", "motif_annulation",
+                                "taux_remboursement", "montant_a_rembourser"])
+        facture = getattr(cmd, "facture", None) if hasattr(cmd, "facture") else None
+        if facture:
+            facture.paiements.filter(statut=Paiement.EN_VERIFICATION).update(statut=Paiement.REJETE)
+            if not facture.paiements.filter(statut=Paiement.CONFIRME).exists():
+                facture.paiements.all().delete()
+                facture.delete()          # rien n'a été encaissé : pas de facture pour une commande annulée
+    return a_rembourser
 
 
 @login_required
 @require_POST
 def client_annuler(request, pk):
     cmd = commande_du_client(request, pk)
-    if not peut_annuler(cmd):
-        messages.error(request, "Cette commande ne peut plus être annulée en ligne (paiement envoyé ou livraison en cours) : contactez-nous.")
+    cond = cmd.conditions_annulation()
+    if not cond["possible"]:
+        messages.error(request, cond["message"] + " Contactez-nous si besoin.")
+        return redirect("client_commande", pk=cmd.pk)
+    if cond["retenue"] and request.POST.get("accepte_retenue") != "on":
+        messages.error(request, f"Confirmez que vous acceptez la retenue de {cond['retenue']} % pour annuler.")
+        return redirect("client_commande", pk=cmd.pk)
+    motif = request.POST.get("motif", "").strip()
+    montant = annuler_commande(cmd, "client", cond["taux"], motif)
+    rembourse = f" · à rembourser : {montant:,.0f} GNF ({cond['taux']} %)".replace(",", " ") if montant else ""
+    Notification.aux_admins(f"Commande {cmd.numero} annulée par le client",
+                            f"{cmd.client.nom}{rembourse}{' · ' + motif if motif else ''}",
+                            reverse("commande_detail", args=[cmd.pk]), "refus")
+    if montant:
+        messages.success(request, f"La commande {cmd.numero} est annulée. Remboursement prévu : "
+                                  f"{montant:,.0f} GNF ({cond['taux']} % des sommes payées).".replace(",", " "))
     else:
-        with transaction.atomic():
-            cmd.statut = Commande.ANNULEE
-            cmd.save(update_fields=["statut"])
-            if hasattr(cmd, "facture"):
-                cmd.facture.paiements.all().delete()   # uniquement des paiements rejetés
-                cmd.facture.delete()                   # pas de facture pour une commande annulée
-        Notification.aux_admins(f"Commande {cmd.numero} annulée par le client", cmd.client.nom,
-                                reverse("commande_detail", args=[cmd.pk]), "refus")
-        messages.success(request, f"La commande {cmd.numero} a été annulée.")
+        messages.success(request, f"La commande {cmd.numero} est annulée.")
     return redirect("client_commande", pk=cmd.pk)
 
 
@@ -347,14 +461,18 @@ def client_payer(request, pk):
         return redirect("client_commande", pk=pk)
     form = PaiementClientForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
+        # Paiement confirmé automatiquement : aucune validation côté admin
         p = Paiement.objects.create(facture=facture, montant=facture.reste_a_payer, mode=form.cleaned_data["mode"],
-                                    reference=form.cleaned_data["reference"], statut=Paiement.EN_VERIFICATION,
+                                    reference=form.cleaned_data["reference"], statut=Paiement.CONFIRME,
                                     par_client=True)
-        Notification.aux_admins(
-            f"Paiement à vérifier – {cmd.numero}",
-            f"{cmd.client.nom} · {p.get_mode_display()} · {p.montant:,.0f} GNF".replace(",", " "),
-            reverse("facture_detail", args=[facture.pk]), "paiement")
-        messages.success(request, "Paiement enregistré : nous le vérifions et vous serez notifié dès sa confirmation.")
+        montant = f"{p.montant:,.0f} GNF".replace(",", " ")
+        Notification.aux_admins(f"Paiement reçu – {cmd.numero}",
+                                f"{cmd.client.nom} · {p.get_mode_display()} · {montant} · réf. {p.reference or '—'}",
+                                reverse("facture_detail", args=[facture.pk]), "paiement")
+        Notification.au_client(cmd.client, f"Paiement confirmé – {cmd.numero}",
+                               f"Nous avons bien enregistré votre paiement de {montant}. Merci !",
+                               reverse("client_commande", args=[cmd.pk]), "validation")
+        messages.success(request, f"Paiement de {montant} confirmé. Merci ! Votre commande est payée.")
         return redirect("client_commande", pk=pk)
     return render(request, "client/payer.html", {
         "cmd": cmd, "facture": facture, "form": form,

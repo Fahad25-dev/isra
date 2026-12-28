@@ -1,9 +1,9 @@
-{% if not user.is_authenticated %}
+{% load static %}{% if not user.is_authenticated %}
 <div class="modal fade" id="modal-compte" tabindex="-1" aria-labelledby="modal-compte-titre" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-compte">
     <div class="modal-content">
       <div class="modal-header border-0 pb-0">
-        <div class="d-flex align-items-center gap-2"><span class="logo-mini"><i class="bi bi-flower3"></i></span>
+        <div class="d-flex align-items-center gap-2"><img src="{% static 'img/icone.png' %}" alt="" class="logo-modal">
           <h5 class="modal-title fw-bold" id="modal-compte-titre">Bienvenue sur Azirate</h5></div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
       </div>

@@ -11,17 +11,18 @@ from django.db.models.functions import Coalesce, TruncMonth
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views import generic
 from django.views.decorators.http import require_POST
 
 from . import forms
 from .models import (ZERO, Approvisionnement, Categorie, Client, Commande, Facture, Fournisseur,
-                     LigneCommande, Notification, Paiement, Produit)
+                     LigneCommande, Notification, Paiement, Produit, Promotion)
 
 MONTANT = ExpressionWrapper(F("quantite") * F("prix_unitaire"),
                             output_field=DecimalField(max_digits=18, decimal_places=2))
 MOIS_FR = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
-PALETTE = ["#1b7a3d", "#43a047", "#9ccc65", "#00897b", "#f9a825", "#ef6c00", "#6d4c41",
+PALETTE = ["#2f7d33", "#203d82", "#4fac4a", "#9ccc65", "#00897b", "#f9a825", "#ef6c00", "#6d4c41",
            "#26a69a", "#7cb342", "#c0ca33", "#8d6e63", "#5c6bc0"]
 
 
@@ -84,6 +85,11 @@ def tendance(serie):
 # --------------------------------------------------------------------------- tableau de bord
 class DashboardView(StaffRequiredMixin, generic.TemplateView):
     template_name = "ventes/dashboard.html"
+
+    def get(self, request, *args, **kwargs):
+        from .abonnements import generer_sans_bloquer
+        generer_sans_bloquer()          # commandes des abonnements dont la livraison approche
+        return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -519,9 +525,11 @@ class CommandeDetail(StaffRequiredMixin, generic.DetailView):
 MESSAGES_STATUT = {
     Commande.CONFIRMEE: ("validation", "Votre commande {n} est confirmée",
                          "Vous pouvez maintenant passer au paiement de {t}."),
+    Commande.EN_PREPARATION: ("info", "Votre commande {n} est en préparation",
+                              "Récolte, tri et conditionnement en cours."),
     Commande.EN_LIVRAISON: ("info", "Votre commande {n} est en route", "Elle est en cours de livraison."),
     Commande.LIVREE: ("validation", "Votre commande {n} a été livrée", "Merci pour votre confiance !"),
-    Commande.ANNULEE: ("refus", "Votre commande {n} a été refusée", "{motif}"),
+    Commande.ANNULEE: ("refus", "Votre commande {n} a été annulée", "{motif}"),
     Commande.EN_ATTENTE: ("info", "Votre commande {n} est en attente", "Elle sera traitée rapidement."),
 }
 
@@ -530,10 +538,19 @@ def changer_statut(cmd, statut, motif=""):
     """Change le statut, crée la facture à la validation et prévient le client."""
     if statut == cmd.statut:
         return None
+    if statut == Commande.ANNULEE:
+        # Annulation par Azirate : tout ce qui a été payé est remboursé
+        from .client_views import annuler_commande
+        montant = annuler_commande(cmd, "admin", 100, motif)
+        rembourse = f" Les {montant:,.0f} GNF payés vous seront remboursés.".replace(",", " ") if montant else ""
+        Notification.au_client(cmd.client, f"Votre commande {cmd.numero} a été annulée",
+                               (motif or "Contactez-nous pour plus d'informations.") + rembourse,
+                               reverse("client_commande", args=[cmd.pk]), "refus")
+        return None
     cmd.statut = statut
     cmd.save(update_fields=["statut"])
     facture = getattr(cmd, "facture", None)
-    if statut in (Commande.CONFIRMEE, Commande.EN_LIVRAISON, Commande.LIVREE) and not facture:
+    if statut in (Commande.CONFIRMEE, Commande.EN_PREPARATION, Commande.EN_LIVRAISON, Commande.LIVREE) and not facture:
         facture = Facture.objects.create(commande=cmd, date_echeance=date.today() + timedelta(days=30))
     type_, titre, msg = MESSAGES_STATUT[statut]
     total = f"{cmd.total:,.0f} GNF".replace(",", " ")
@@ -727,3 +744,90 @@ class RapportView(StaffRequiredMixin, generic.TemplateView):
                                "data": [float(r["ca"]) for r in par_cat],
                                "couleurs": [r["produit__categorie__couleur"] for r in par_cat]})
         return ctx
+
+
+# ---- Promotions
+class PromotionMixin:
+    model, form_class = Promotion, forms.PromotionForm
+    titre, titre_singulier, icone, url_base = "Promotions", "Promotion", "bi-megaphone", "promotion"
+
+
+class PromotionList(PromotionMixin, CrudList):
+    template_name = "ventes/promotion_list.html"
+    recherche = ["nom", "description", "produits__nom"]
+
+    def get_queryset(self):
+        now = timezone.now()
+        qs = super().get_queryset().annotate(nb_produits=Count("produits", distinct=True)).order_by("-date_debut", "-id")
+        statut = self.request.GET.get("statut")
+        if statut == Promotion.EN_COURS:
+            qs = qs.filter(actif=True, date_debut__lte=now, date_fin__gt=now)
+        elif statut == Promotion.A_VENIR:
+            qs = qs.filter(actif=True, date_debut__gt=now)
+        elif statut == Promotion.TERMINEE:
+            qs = qs.filter(actif=True, date_fin__lte=now)
+        elif statut == Promotion.DESACTIVEE:
+            qs = qs.filter(actif=False)
+        return qs.prefetch_related("produits")
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        now = timezone.now()
+        tout = Promotion.objects
+        promos_utiles = Promotion.objects.filter(actif=True, date_fin__gt=now)   # en cours ou à venir
+        candidats = (Produit.objects.filter(Q(promotions__in=promos_utiles) | Q(masque_bandeau=True))
+                     .select_related("categorie").distinct().order_by("categorie__nom", "nom"))
+        ctx["candidats_bandeau"] = candidats
+        ctx["nb_masques"] = Produit.objects.filter(masque_bandeau=True).count()
+        ctx.update(statuts=Promotion.STATUTS, statut=self.request.GET.get("statut", ""), stats={
+            "en_cours": Promotion.en_cours().count(),
+            "a_venir": tout.filter(actif=True, date_debut__gt=now).count(),
+            "produits": Produit.objects.filter(promotions__in=Promotion.en_cours()).distinct().count(),
+            "total": tout.count(),
+        })
+        return ctx
+
+
+class PromotionCreate(PromotionMixin, CrudCreate):
+    template_name = "ventes/promotion_form.html"
+
+    def get_initial(self):
+        debut = timezone.localtime().replace(minute=0, second=0, microsecond=0)
+        return {"date_debut": debut, "date_fin": debut + timedelta(days=7), "remise": 10}
+
+
+class PromotionUpdate(PromotionMixin, CrudUpdate):
+    template_name = "ventes/promotion_form.html"
+
+
+class PromotionDelete(PromotionMixin, CrudDelete): pass
+
+
+@staff_required
+@require_POST
+def promotion_masquer(request):
+    """Bouton « Masquer du bandeau » : les produits cochés n'apparaissent plus dans le bandeau du site."""
+    candidats = set(int(i) for i in request.POST.getlist("candidats") if i.isdigit())
+    masques = set(int(i) for i in request.POST.getlist("masques") if i.isdigit()) & candidats
+    Produit.objects.filter(pk__in=candidats - masques).update(masque_bandeau=False)
+    Produit.objects.filter(pk__in=masques).update(masque_bandeau=True)
+    if masques:
+        messages.success(request, f"{len(masques)} produit(s) masqué(s) du bandeau des promotions "
+                                  "(la remise reste appliquée).")
+    else:
+        messages.success(request, "Tous les produits en promotion sont visibles dans le bandeau.")
+    return redirect("promotion_list")
+
+
+@staff_required
+@require_POST
+def commande_rembourse(request, pk):
+    """Marque le remboursement d'une commande annulée comme effectué."""
+    cmd = get_object_or_404(Commande, pk=pk, statut=Commande.ANNULEE)
+    cmd.rembourse = True
+    cmd.save(update_fields=["rembourse"])
+    Notification.au_client(cmd.client, f"Remboursement effectué – {cmd.numero}",
+                           f"{cmd.montant_a_rembourser:,.0f} GNF vous ont été remboursés.".replace(",", " "),
+                           reverse("client_commande", args=[cmd.pk]), "validation")
+    messages.success(request, "Remboursement marqué comme effectué. Le client a été notifié.")
+    return redirect(cmd)

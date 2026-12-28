@@ -1,7 +1,7 @@
 from django.contrib import admin
 
 from .models import (Approvisionnement, Categorie, Client, Commande, Facture, Fournisseur,
-                     LigneCommande, Paiement, Produit)
+                     LigneCommande, Paiement, Produit, Promotion, Abonnement, LigneAbonnement)
 
 
 class LigneInline(admin.TabularInline):
@@ -32,3 +32,23 @@ class CommandeAdmin(admin.ModelAdmin):
 
 admin.site.register([Client, Fournisseur, Facture, Paiement, Approvisionnement])
 admin.site.site_header = "Azirate – Administration"
+
+
+@admin.register(Promotion)
+class PromotionAdmin(admin.ModelAdmin):
+    list_display = ("nom", "remise", "date_debut", "date_fin", "actif")
+    list_filter = ("actif",)
+    filter_horizontal = ("produits",)
+    search_fields = ("nom",)
+
+
+class LigneAbonnementInline(admin.TabularInline):
+    model = LigneAbonnement
+    extra = 0
+
+
+@admin.register(Abonnement)
+class AbonnementAdmin(admin.ModelAdmin):
+    list_display = ("id", "client", "frequence", "prochaine_livraison", "statut")
+    list_filter = ("statut", "frequence")
+    inlines = [LigneAbonnementInline]

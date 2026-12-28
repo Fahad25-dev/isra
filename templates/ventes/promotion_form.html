@@ -1,0 +1,102 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}{{ titre_singulier }}{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-3">
+  <h3 class="page-titre"><i class="bi bi-megaphone"></i> {% if object %}Modifier la promotion : {{ object }}{% else %}Nouvelle promotion{% endif %}</h3>
+  <a href="{{ url_liste }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Retour</a>
+</div>
+<form method="post" novalidate>{% csrf_token %}
+{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+<div class="row g-4">
+  <div class="col-xl-5">
+    <div class="card"><div class="card-body">
+      <h6 class="fw-bold mb-3"><i class="bi bi-info-circle text-vert"></i> La promotion</h6>
+      {% for f in form %}{% if f.name != 'produits' %}
+        <div class="mb-3">
+          {% if f.name == 'actif' %}
+            <div class="form-check form-switch">{{ f }} <label class="form-check-label" for="{{ f.id_for_label }}">{{ f.label }}</label></div>
+          {% else %}
+            <label class="form-label fw-semibold" for="{{ f.id_for_label }}">{{ f.label }}{% if f.field.required %} <span class="text-danger">*</span>{% endif %}</label>
+            {% if f.name == 'remise' %}<div class="input-group">{{ f }}<span class="input-group-text">%</span></div>{% else %}{{ f }}{% endif %}
+          {% endif %}
+          {% if f.help_text %}<div class="form-text">{{ f.help_text }}</div>{% endif %}
+          {% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+        </div>
+      {% endif %}{% endfor %}
+      <div class="d-flex flex-wrap gap-2 mb-1" id="durees">
+        <span class="small text-muted me-1 align-self-center">Durée rapide :</span>
+        <button type="button" class="btn btn-sm btn-light" data-jours="1">24 h</button>
+        <button type="button" class="btn btn-sm btn-light" data-jours="3">3 jours</button>
+        <button type="button" class="btn btn-sm btn-light" data-jours="7">1 semaine</button>
+        <button type="button" class="btn btn-sm btn-light" data-jours="30">1 mois</button>
+      </div>
+    </div></div>
+  </div>
+
+  <div class="col-xl-7">
+    <div class="card h-100"><div class="card-body d-flex flex-column">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <h6 class="fw-bold mb-0"><i class="bi bi-basket2 text-vert"></i> Produits en promotion <span class="text-danger">*</span>
+          <span class="badge badge-soft badge-soft-success ms-1" id="nb-choisis">0</span></h6>
+        <div class="d-flex gap-2">
+          <input type="search" class="form-control form-control-sm" id="filtre-produits" placeholder="Filtrer…" style="width:170px">
+          <button type="button" class="btn btn-sm btn-light" id="tout-cocher">Tout</button>
+          <button type="button" class="btn btn-sm btn-light" id="rien-cocher">Aucun</button>
+        </div>
+      </div>
+      {% for e in form.produits.errors %}<div class="alert alert-danger py-2 small">{{ e }}</div>{% endfor %}
+      <div class="liste-choix-produits" data-remise-source="#{{ form.remise.id_for_label }}">
+        {% for choix in form.produits %}{% with p=choix.data.value.instance %}
+          <label class="choix-produit" data-nom="{{ p.nom|lower }} {{ p.categorie.nom|lower }}">
+            {{ choix.tag }}
+            <span class="vignette-mini">{% if p.image %}<img src="{{ p.image.url }}" alt="" loading="lazy">{% else %}{{ p.emoji }}{% endif %}</span>
+            <span class="flex-grow-1 lh-sm"><span class="fw-semibold d-block">{{ p.nom }}</span>
+              <span class="small text-muted">{{ p.categorie }}</span></span>
+            <span class="text-end small lh-sm"><span class="text-muted text-decoration-line-through d-block">{{ p.prix_vente|money:"" }}</span>
+              <span class="fw-bold text-vert prix-remise" data-prix="{{ p.prix_vente|stringformat:'f' }}"></span></span>
+          </label>
+        {% endwith %}{% endfor %}
+      </div>
+    </div></div>
+  </div>
+</div>
+<div class="mt-4 d-flex gap-2">
+  <button class="btn btn-success"><i class="bi bi-check-lg"></i> Enregistrer la promotion</button>
+  <a href="{{ url_liste }}" class="btn btn-light">Annuler</a>
+</div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const boites = [...document.querySelectorAll('.choix-produit input[type=checkbox]')];
+  const remise = document.getElementById('{{ form.remise.id_for_label }}');
+  const nb = document.getElementById('nb-choisis');
+  const fmt = n => Math.round(n).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ');
+  const maj = () => {
+    nb.textContent = boites.filter(b => b.checked).length;
+    const r = Math.min(90, Math.max(0, parseFloat(remise.value) || 0));
+    document.querySelectorAll('.prix-remise').forEach(e => e.textContent = fmt(e.dataset.prix * (100 - r) / 100) + ' GNF');
+    boites.forEach(b => b.closest('.choix-produit').classList.toggle('coche', b.checked));
+  };
+  boites.forEach(b => b.addEventListener('change', maj));
+  remise.addEventListener('input', maj);
+  const visibles = () => boites.filter(b => b.closest('.choix-produit').style.display !== 'none');
+  document.getElementById('tout-cocher').onclick = () => { visibles().forEach(b => b.checked = true); maj(); };
+  document.getElementById('rien-cocher').onclick = () => { visibles().forEach(b => b.checked = false); maj(); };
+  document.getElementById('filtre-produits').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('.choix-produit').forEach(l => l.style.display = l.dataset.nom.includes(q) ? '' : 'none');
+  });
+  const debut = document.getElementById('{{ form.date_debut.id_for_label }}'), fin = document.getElementById('{{ form.date_fin.id_for_label }}');
+  document.querySelectorAll('#durees [data-jours]').forEach(b => b.onclick = () => {
+    const d = debut.value ? new Date(debut.value) : new Date();
+    d.setDate(d.getDate() + +b.dataset.jours);
+    const p = n => String(n).padStart(2, '0');
+    fin.value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  });
+  maj();
+})();
+</script>
+{% endblock %}
