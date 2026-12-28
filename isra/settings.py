@@ -44,6 +44,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'django.middleware.gzip.GZipMiddleware',  # pages compressées : moins de données à télécharger
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -85,6 +86,8 @@ DATABASES = {
         "PASSWORD": os.environ.get("DB_PASSWORD", ""),
         "HOST": os.environ.get("DB_HOST", ""),
         "PORT": os.environ.get("DB_PORT", "5432"),
+        "CONN_MAX_AGE": 60,          # réutilise la connexion PostgreSQL entre les requêtes
+        "CONN_HEALTH_CHECKS": True,
     }
 }
 
@@ -138,3 +141,11 @@ LOGOUT_REDIRECT_URL = 'boutique'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 AUTHENTICATION_BACKENDS = ['ventes.backends.EmailOuUsernameBackend']
+
+# Instructions affichées au client sur la page de paiement (à compléter avec vos vrais numéros).
+AZIRATE_PAIEMENT = {
+    "orange_money": "Envoyez le montant par Orange Money au numéro marchand Azirate, puis saisissez le code reçu par SMS.",
+    "mtn_momo": "Envoyez le montant par MTN Mobile Money au numéro marchand Azirate, puis saisissez la référence reçue.",
+    "virement": "Effectuez un virement sur le compte bancaire d'Azirate, puis indiquez la référence du virement.",
+    "especes": "Vous paierez en espèces au livreur à la réception de votre commande.",
+}

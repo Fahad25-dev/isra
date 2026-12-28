@@ -19,7 +19,7 @@
     <tbody>
     {% for obj in object_list %}
       <tr>
-        <td><a href="{% url 'commande_detail' obj.pk %}" class="fw-semibold">{{ obj.numero }}</a></td>
+        <td><a href="{% url 'commande_detail' obj.pk %}" class="fw-semibold">{{ obj.numero }}</a>{% if obj.en_ligne %} <i class="bi bi-globe2 text-primary" title="Commande en ligne"></i>{% endif %}</td>
         <td>{{ obj.date|date:"d/m/Y" }}</td>
         <td>{{ obj.client }}</td>
         <td class="text-center">{{ obj.lignes.all|length }}</td>

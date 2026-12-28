@@ -3,7 +3,8 @@
 {% block content %}
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
   <h3 class="page-titre"><i class="bi bi-cart3"></i> Commande {{ object.numero }}
-    <span class="badge fs-6 badge-soft badge-soft-{{ object.statut|statut_badge }}">{{ object.get_statut_display }}</span></h3>
+    <span class="badge fs-6 badge-soft badge-soft-{{ object.statut|statut_badge }}">{{ object.get_statut_display }}</span>
+    {% if object.en_ligne %}<span class="badge fs-6 badge-soft badge-soft-primary"><i class="bi bi-globe2"></i> Commande en ligne</span>{% endif %}</h3>
   <div class="d-flex gap-2">
     <a href="{% url 'commande_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i></a>
     <a href="{% url 'commande_update' object.pk %}" class="btn btn-outline-success"><i class="bi bi-pencil"></i> Modifier</a>

@@ -35,8 +35,14 @@ class CategorieForm(StyledModelForm):
 class ProduitForm(StyledModelForm):
     class Meta:
         model = Produit
-        fields = ["nom", "categorie", "unite", "prix_achat", "prix_vente", "stock_initial",
+        fields = ["nom", "categorie", "unite", "prix_achat", "prix_vente", "quantite_min", "stock_initial",
                   "seuil_alerte", "image", "description", "actif"]
+
+    def clean_quantite_min(self):
+        q = self.cleaned_data["quantite_min"]
+        if q is None or q <= 0:
+            raise forms.ValidationError("La quantité minimum doit être supérieure à 0.")
+        return q
 
 
 class ClientForm(StyledModelForm):
@@ -71,8 +77,11 @@ class LigneCommandeForm(StyledModelForm):
 
     def clean(self):
         data = super().clean()
-        if data.get("produit") and not data.get("prix_unitaire"):
-            data["prix_unitaire"] = data["produit"].prix_vente
+        produit, qte = data.get("produit"), data.get("quantite")
+        if produit and not data.get("prix_unitaire"):
+            data["prix_unitaire"] = produit.prix_vente
+        if produit and qte is not None and not data.get("DELETE") and qte < produit.quantite_min:
+            self.add_error("quantite", f"Minimum {produit.quantite_min.normalize():f} {produit.unite} pour ce produit.")
         return data
 
 
@@ -100,7 +109,7 @@ class FactureForm(StyledModelForm):
 class PaiementForm(StyledModelForm):
     class Meta:
         model = Paiement
-        fields = ["facture", "date", "montant", "mode", "reference"]
+        fields = ["facture", "date", "montant", "mode", "reference", "statut"]
         widgets = {"date": forms.DateInput()}
 
     def __init__(self, *args, **kwargs):
@@ -113,3 +122,54 @@ class ApprovisionnementForm(StyledModelForm):
         model = Approvisionnement
         fields = ["fournisseur", "produit", "date", "quantite", "prix_unitaire", "reference"]
         widgets = {"date": forms.DateInput()}
+
+
+# ----------------------------------------------------------------------------- espace client
+class InscriptionForm(forms.Form):
+    nom = forms.CharField(label="Nom complet ou raison sociale", max_length=150)
+    type_client = forms.ChoiceField(label="Vous êtes", choices=Client.TYPES)
+    telephone = forms.CharField(label="Téléphone", max_length=30)
+    email = forms.EmailField(label="Email")
+    ville = forms.CharField(label="Ville", max_length=100)
+    adresse = forms.CharField(label="Adresse de livraison", max_length=255, required=False)
+    mot_de_passe = forms.CharField(label="Mot de passe", widget=forms.PasswordInput, min_length=8)
+    confirmation = forms.CharField(label="Confirmer le mot de passe", widget=forms.PasswordInput)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for f in self.fields.values():
+            f.widget.attrs.setdefault("class", "form-select" if isinstance(f.widget, forms.Select) else "form-control")
+
+    def clean_email(self):
+        from django.contrib.auth import get_user_model
+        email = self.cleaned_data["email"].lower()
+        U = get_user_model()
+        if U.objects.filter(email__iexact=email).exists() or U.objects.filter(username__iexact=email).exists():
+            raise forms.ValidationError("Un compte existe déjà avec cet email.")
+        return email
+
+    def clean(self):
+        data = super().clean()
+        if data.get("mot_de_passe") and data.get("mot_de_passe") != data.get("confirmation"):
+            self.add_error("confirmation", "Les deux mots de passe ne correspondent pas.")
+        if data.get("mot_de_passe"):
+            from django.contrib.auth.password_validation import validate_password
+            try:
+                validate_password(data["mot_de_passe"])
+            except forms.ValidationError as e:
+                self.add_error("mot_de_passe", e)
+        return data
+
+
+class PaiementClientForm(forms.Form):
+    MODES = [("orange_money", "Orange Money"), ("mtn_momo", "MTN Mobile Money"),
+             ("virement", "Virement bancaire"), ("especes", "Espèces à la livraison")]
+    mode = forms.ChoiceField(label="Mode de paiement", choices=MODES, widget=forms.RadioSelect)
+    reference = forms.CharField(label="Référence de la transaction", max_length=100, required=False,
+                                help_text="Le code reçu par SMS après votre transfert Mobile Money ou virement.")
+
+    def clean(self):
+        data = super().clean()
+        if data.get("mode") in ("orange_money", "mtn_momo", "virement") and not data.get("reference"):
+            self.add_error("reference", "Indiquez la référence de votre transaction.")
+        return data

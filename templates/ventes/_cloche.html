@@ -1,0 +1,38 @@
+{# Cloche de notifications (admin et client), mise à jour automatique toutes les 20 s #}
+<div class="dropdown" id="cloche" data-dernier="{{ notifs_dernier|default:0 }}" data-url="{% url 'notifications_compteur' %}">
+  <button class="btn-icone" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-label="Notifications">
+    <i class="bi bi-bell"></i>
+    <span class="compteur-cloche {% if not notifs_nb %}d-none{% endif %}">{{ notifs_nb }}</span>
+  </button>
+  <div class="dropdown-menu dropdown-menu-end p-0" style="width: 360px">
+    <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
+      <span class="fw-bold">Notifications</span>
+      {% if notifs_nb %}
+      <form method="post" action="{% url 'notifications_tout_lire' %}" class="m-0">{% csrf_token %}
+        <input type="hidden" name="suivant" value="{{ request.get_full_path }}">
+        <button class="btn btn-link btn-sm p-0 text-decoration-none">Tout marquer comme lu</button>
+      </form>{% endif %}
+    </div>
+    <div style="max-height: 380px; overflow-y: auto" class="p-2">
+      {% for n in notifs %}
+        <a class="notif-item {% if not n.lue %}non-lue{% endif %}" href="{% url 'notification_ouvrir' n.pk %}">
+          <span class="ico" style="background:{{ n.style.1 }};color:{{ n.style.2 }}"><i class="bi {{ n.style.0 }}"></i></span>
+          <span class="flex-grow-1"><span class="fw-semibold d-block small">{{ n.titre }}</span>
+            <span class="small text-muted d-block">{{ n.message }}</span>
+            <span class="text-muted" style="font-size:.7rem">{{ n.date|timesince }}</span></span>
+          {% if not n.lue %}<span class="point-bleu"></span>{% endif %}
+        </a>
+      {% endfor %}
+      {% if user.is_staff %}{% for p in notif_alertes %}
+        <a class="notif-item" href="{% url 'produit_detail' p.pk %}">
+          <span class="ico" style="background:#fee2e2;color:#b91c1c"><i class="bi bi-box-seam"></i></span>
+          <span><span class="fw-semibold d-block small">Stock faible : {{ p.nom }}</span><span class="small text-muted">Reste {{ p.stock_calc|floatformat:0 }} {{ p.unite }} (seuil {{ p.seuil_alerte|floatformat:0 }})</span></span>
+        </a>
+      {% endfor %}{% endif %}
+      {% if not notifs and not notif_alertes %}
+        <div class="text-center text-muted small py-4"><i class="bi bi-check2-circle fs-3 d-block text-vert"></i>Aucune notification</div>
+      {% endif %}
+    </div>
+    <a href="{% url 'notifications' %}" class="d-block text-center small fw-semibold py-2 border-top">Voir toutes les notifications</a>
+  </div>
+</div>

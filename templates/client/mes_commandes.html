@@ -1,0 +1,16 @@
+{% extends "client/base_client.html" %}
+{% block title %}Mes commandes{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h3 class="page-titre"><i class="bi bi-bag-check"></i> Mes commandes</h3>
+  <a href="{% url 'boutique' %}" class="btn btn-success"><i class="bi bi-plus-lg"></i> Nouvelle commande</a>
+</div>
+<div class="chips mb-3">
+  <a href="?" class="chip {% if not statut %}active{% endif %}">Toutes</a>
+  {% for k, l in statuts %}<a href="?statut={{ k }}" class="chip {% if statut == k %}active{% endif %}">{{ l }}</a>{% endfor %}
+</div>
+<div class="card">
+  {% include "client/_table_commandes.html" with commandes=page %}
+  {% include "ventes/_pagination.html" with page_obj=page compact=True %}
+</div>
+{% endblock %}

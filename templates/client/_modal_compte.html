@@ -1,0 +1,105 @@
+{% if not user.is_authenticated %}
+<div class="modal fade" id="modal-compte" tabindex="-1" aria-labelledby="modal-compte-titre" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-compte">
+    <div class="modal-content">
+      <div class="modal-header border-0 pb-0">
+        <div class="d-flex align-items-center gap-2"><span class="logo-mini"><i class="bi bi-flower3"></i></span>
+          <h5 class="modal-title fw-bold" id="modal-compte-titre">Bienvenue sur Azirate</h5></div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <div class="modal-body pt-3">
+        <div class="onglets-compte mb-4" role="tablist">
+          <button type="button" class="active" data-onglet="connexion" role="tab">Se connecter</button>
+          <button type="button" data-onglet="inscription" role="tab">Créer un compte</button>
+        </div>
+
+        <!-- Connexion -->
+        <form method="post" action="{% url 'connexion_client' %}" class="volet" data-volet="connexion" novalidate>{% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <div class="alert alert-danger small d-none erreur-globale"></div>
+          <label class="form-label fw-semibold" for="mc-ident">Email</label>
+          <input type="text" name="username" id="mc-ident" class="form-control mb-3" placeholder="vous@exemple.com" autocomplete="username" required>
+          <label class="form-label fw-semibold" for="mc-mdp">Mot de passe</label>
+          <div class="input-group mb-4">
+            <input type="password" name="password" id="mc-mdp" class="form-control" placeholder="••••••••" autocomplete="current-password" required>
+            <button type="button" class="btn btn-outline-secondary voir-mdp" title="Afficher"><i class="bi bi-eye"></i></button>
+          </div>
+          <button class="btn btn-success btn-lg w-100"><i class="bi bi-box-arrow-in-right"></i> Se connecter</button>
+          <p class="text-center small text-muted mt-3 mb-0">Pas encore de compte ? <a href="#" data-onglet="inscription" class="fw-semibold">Créer un compte</a></p>
+        </form>
+
+        <!-- Inscription : toujours un compte client -->
+        <form method="post" action="{% url 'inscription' %}" class="volet d-none" data-volet="inscription" novalidate>{% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <div class="alert alert-success-subtle small py-2 mb-3"><i class="bi bi-person-check text-vert"></i> Créez votre <b>compte client</b> pour commander et suivre vos commandes.</div>
+          <div class="alert alert-danger small d-none erreur-globale"></div>
+          <div class="row g-2">
+            <div class="col-12"><label class="form-label small fw-semibold">Nom complet ou raison sociale *</label><input name="nom" class="form-control" autocomplete="name"><div class="invalid-feedback" data-pour="nom"></div></div>
+            <div class="col-sm-6"><label class="form-label small fw-semibold">Vous êtes</label>
+              <select name="type_client" class="form-select">{% for k, l in types_client %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+            <div class="col-sm-6"><label class="form-label small fw-semibold">Téléphone *</label><input name="telephone" class="form-control" placeholder="+224 …" autocomplete="tel"><div class="invalid-feedback" data-pour="telephone"></div></div>
+            <div class="col-sm-6"><label class="form-label small fw-semibold">Email *</label><input name="email" type="email" class="form-control" autocomplete="email"><div class="invalid-feedback" data-pour="email"></div></div>
+            <div class="col-sm-6"><label class="form-label small fw-semibold">Ville *</label><input name="ville" class="form-control" value="Conakry"><div class="invalid-feedback" data-pour="ville"></div></div>
+            <div class="col-12"><label class="form-label small fw-semibold">Adresse de livraison</label><input name="adresse" class="form-control" placeholder="Quartier, rue, repère…"><div class="invalid-feedback" data-pour="adresse"></div></div>
+            <div class="col-sm-6"><label class="form-label small fw-semibold">Mot de passe *</label><input name="mot_de_passe" type="password" class="form-control" autocomplete="new-password" placeholder="8 caractères min."><div class="invalid-feedback" data-pour="mot_de_passe"></div></div>
+            <div class="col-sm-6"><label class="form-label small fw-semibold">Confirmation *</label><input name="confirmation" type="password" class="form-control" autocomplete="new-password"><div class="invalid-feedback" data-pour="confirmation"></div></div>
+          </div>
+          <button class="btn btn-success btn-lg w-100 mt-4"><i class="bi bi-person-plus"></i> Créer mon compte client</button>
+          <p class="text-center small text-muted mt-3 mb-0">Déjà inscrit ? <a href="#" data-onglet="connexion" class="fw-semibold">Se connecter</a></p>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const modalEl = document.getElementById('modal-compte');
+  const modal = () => bootstrap.Modal.getOrCreateInstance(modalEl);
+  function onglet(nom) {
+    modalEl.querySelectorAll('.onglets-compte button').forEach(b => b.classList.toggle('active', b.dataset.onglet === nom));
+    modalEl.querySelectorAll('.volet').forEach(v => v.classList.toggle('d-none', v.dataset.volet !== nom));
+    document.getElementById('modal-compte-titre').textContent = nom === 'connexion' ? 'Bienvenue sur Azirate' : 'Créer mon compte client';
+    setTimeout(() => modalEl.querySelector(`.volet[data-volet="${nom}"] input:not([type=hidden])`)?.focus(), 200);
+  }
+  // Ouvrir le modal : tout élément [data-compte="connexion|inscription"]
+  window.ouvrirCompte = (nom = 'connexion') => { onglet(nom); modal().show(); };
+  document.addEventListener('click', e => {
+    const o = e.target.closest('[data-compte]');
+    if (o) { e.preventDefault(); ouvrirCompte(o.dataset.compte); }
+    const t = e.target.closest('#modal-compte [data-onglet]');
+    if (t) { e.preventDefault(); onglet(t.dataset.onglet); }
+    const v = e.target.closest('#modal-compte .voir-mdp');
+    if (v) { const i = v.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; }
+  });
+  // Envoi sans recharger la page, erreurs affichées sous chaque champ
+  modalEl.querySelectorAll('.volet').forEach(form => form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = form.querySelector('button.btn-success'), html = btn.innerHTML, glob = form.querySelector('.erreur-globale');
+    form.querySelectorAll('.is-invalid').forEach(i => i.classList.remove('is-invalid'));
+    glob.classList.add('d-none');
+    btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Un instant…';
+    try {
+      const r = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+      const d = await r.json();
+      if (d.ok) { btn.innerHTML = '<i class="bi bi-check2"></i> Connecté'; location.href = d.redirect; return; }
+      if (d.erreur) { glob.textContent = d.erreur; glob.classList.remove('d-none'); }
+      Object.entries(d.erreurs || {}).forEach(([champ, msgs]) => {
+        const input = form.querySelector(`[name="${champ}"]`), fb = form.querySelector(`[data-pour="${champ}"]`);
+        if (input && fb) { input.classList.add('is-invalid'); fb.textContent = msgs.join(' '); }
+        else { glob.textContent = msgs.join(' '); glob.classList.remove('d-none'); }
+      });
+      form.querySelector('.is-invalid')?.focus();
+    } catch (err) {
+      glob.textContent = 'Connexion au serveur impossible. Réessayez.'; glob.classList.remove('d-none');
+    }
+    btn.disabled = false; btn.innerHTML = html;
+  }));
+  // ?compte=connexion ou ?compte=inscription ouvre directement le modal
+  const p = new URLSearchParams(location.search).get('compte');
+  if (p === 'connexion' || p === 'inscription') {
+    ouvrirCompte(p);
+    history.replaceState(null, '', location.pathname + location.search.replace(/[?&]compte=\w+/, '').replace(/^&/, '?'));
+  }
+})();
+</script>
+{% endif %}

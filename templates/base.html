@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-  <link href="{% static 'css/style.css' %}?v=6" rel="stylesheet">
+  <link href="{% static 'css/style.css' %}?v=10" rel="stylesheet">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%2316a34a'/><text x='50' y='68' font-size='56' text-anchor='middle'>🌿</text></svg>">
   {% block head %}{% endblock %}
 </head>
@@ -25,7 +25,9 @@
     <div class="menu-titre">Général</div>
     <nav class="nav flex-column">
       <a class="nav-link {% if url == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}"><i class="bi bi-grid-1x2"></i> Tableau de bord</a>
-      <a class="nav-link {% if url == 'boutique' %}active{% endif %}" href="{% url 'boutique' %}"><i class="bi bi-shop"></i> Boutique</a>
+      <a class="nav-link {% if url == 'notifications' %}active{% endif %}" href="{% url 'notifications' %}"><i class="bi bi-bell"></i> Notifications
+        {% if notifs_nb %}<span class="compteur" style="background:#e0e7ff;color:#4338ca">{{ notifs_nb }}</span>{% endif %}</a>
+      <a class="nav-link" href="{% url 'boutique' %}" target="_blank"><i class="bi bi-shop"></i> Site client <i class="bi bi-box-arrow-up-right ms-auto small"></i></a>
     </nav>
 
     <div class="menu-titre">Ventes</div>
@@ -33,7 +35,8 @@
       <a class="nav-link {% if 'commande' in url %}active{% endif %}" href="{% url 'commande_list' %}"><i class="bi bi-cart3"></i> Commandes
         {% if notif_nb_attente %}<span class="compteur">{{ notif_nb_attente }}</span>{% endif %}</a>
       <a class="nav-link {% if 'facture' in url %}active{% endif %}" href="{% url 'facture_list' %}"><i class="bi bi-receipt"></i> Factures</a>
-      <a class="nav-link {% if 'paiement' in url %}active{% endif %}" href="{% url 'paiement_list' %}"><i class="bi bi-wallet2"></i> Paiements</a>
+      <a class="nav-link {% if 'paiement' in url %}active{% endif %}" href="{% url 'paiement_list' %}{% if notif_nb_paiements %}?statut=en_verification{% endif %}"><i class="bi bi-wallet2"></i> Paiements
+        {% if notif_nb_paiements %}<span class="compteur" style="background:#e0f2fe;color:#0369a1">{{ notif_nb_paiements }}</span>{% endif %}</a>
       <a class="nav-link {% if 'client' in url %}active{% endif %}" href="{% url 'client_list' %}"><i class="bi bi-people"></i> Clients</a>
     </nav>
 
@@ -54,8 +57,15 @@
     <div class="menu-titre">Analyse</div>
     <nav class="nav flex-column">
       <a class="nav-link {% if url == 'rapports' %}active{% endif %}" href="{% url 'rapports' %}"><i class="bi bi-bar-chart-line"></i> Rapports</a>
-      {% if user.is_staff %}<a class="nav-link" href="{% url 'admin:index' %}"><i class="bi bi-sliders"></i> Administration</a>{% endif %}
     </nav>
+
+    {% if user.is_superuser %}
+    <div class="menu-titre">Administration</div>
+    <nav class="nav flex-column">
+      <a class="nav-link {% if 'utilisateur' in url %}active{% endif %}" href="{% url 'utilisateur_list' %}"><i class="bi bi-person-badge"></i> Utilisateurs</a>
+      <a class="nav-link" href="{% url 'admin:index' %}"><i class="bi bi-sliders"></i> Admin Django</a>
+    </nav>
+    {% endif %}
   </div>
 
   {% if user.is_authenticated %}
@@ -87,29 +97,7 @@
     {% if user.is_authenticated %}
       <a href="{% url 'boutique' %}" class="btn-icone d-none d-sm-grid" title="Voir la boutique"><i class="bi bi-shop-window"></i></a>
 
-      <div class="dropdown">
-        <button class="btn-icone" data-bs-toggle="dropdown" aria-label="Notifications">
-          <i class="bi bi-bell"></i>{% if notif_nb_alertes or notif_nb_attente %}<span class="point"></span>{% endif %}
-        </button>
-        <div class="dropdown-menu dropdown-menu-end" style="width: 340px">
-          <h6 class="dropdown-header">Notifications</h6>
-          {% for c in notif_attente %}
-            <a class="notif-item" href="{% url 'commande_detail' c.pk %}">
-              <span class="ico" style="background:#fef3c7;color:#b45309"><i class="bi bi-hourglass-split"></i></span>
-              <span><span class="fw-semibold d-block small">{{ c.numero }} en attente</span><span class="small text-muted">{{ c.client }} · {{ c.date|date:"d/m/Y" }}</span></span>
-            </a>
-          {% endfor %}
-          {% for p in notif_alertes %}
-            <a class="notif-item" href="{% url 'produit_detail' p.pk %}">
-              <span class="ico" style="background:#fee2e2;color:#b91c1c"><i class="bi bi-box-seam"></i></span>
-              <span><span class="fw-semibold d-block small">Stock faible : {{ p.nom }}</span><span class="small text-muted">Reste {{ p.stock_calc|floatformat:0 }} {{ p.unite }} (seuil {{ p.seuil_alerte|floatformat:0 }})</span></span>
-            </a>
-          {% endfor %}
-          {% if not notif_attente and not notif_alertes %}
-            <div class="text-center text-muted small py-4"><i class="bi bi-check2-circle fs-3 d-block text-vert"></i>Tout est à jour</div>
-          {% endif %}
-        </div>
-      </div>
+      {% include "ventes/_cloche.html" %}
 
       <div class="dropdown">
         <div class="profil" data-bs-toggle="dropdown" role="button">
@@ -150,7 +138,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+{% block chartjs %}{% endblock %}{# Chart.js (≈200 Ko) chargé seulement sur les pages à graphiques #}
 <script>
   function basculerMenu() {
     document.getElementById('sidebar').classList.toggle('ouverte');
@@ -210,6 +198,7 @@
     };
   }
 </script>
+{% include "ventes/_notif_js.html" %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

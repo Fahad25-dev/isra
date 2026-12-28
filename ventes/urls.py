@@ -1,5 +1,7 @@
 from django.urls import path
 
+from . import client_views as c
+from . import utilisateurs as u
 from . import views as v
 
 
@@ -17,7 +19,25 @@ def crud(prefix, liste, create, update, delete, detail=None):
 
 urlpatterns = [
     path("", v.DashboardView.as_view(), name="dashboard"),
-    path("boutique/", v.BoutiqueView.as_view(), name="boutique"),
+    # ---------------- site client
+    path("boutique/", c.boutique, name="boutique"),
+    path("panier/", c.panier, name="panier"),
+    path("panier/ajouter/<int:pk>/", c.panier_ajouter, name="panier_ajouter"),
+    path("panier/retirer/<int:pk>/", c.panier_retirer, name="panier_retirer"),
+    path("panier/maj/", c.panier_maj, name="panier_maj"),
+    path("panier/commander/", c.commander, name="commander"),
+    path("inscription/", c.inscription, name="inscription"),
+    path("compte/connexion/", c.connexion_client, name="connexion_client"),
+    path("mon-compte/", c.espace_client, name="espace_client"),
+    path("mon-compte/commandes/", c.mes_commandes, name="mes_commandes"),
+    path("mon-compte/commandes/<int:pk>/", c.client_commande, name="client_commande"),
+    path("mon-compte/commandes/<int:pk>/annuler/", c.client_annuler, name="client_annuler"),
+    path("mon-compte/commandes/<int:pk>/payer/", c.client_payer, name="client_payer"),
+    path("notifications/", c.notifications, name="notifications"),
+    path("notifications/<int:pk>/", c.notification_ouvrir, name="notification_ouvrir"),
+    path("notifications/tout-lire/", c.notifications_tout_lire, name="notifications_tout_lire"),
+    path("notifications/compteur/", c.notifications_compteur, name="notifications_compteur"),
+    # ---------------- gestion (personnel)
     path("stock/", v.StockView.as_view(), name="stock"),
     path("rapports/", v.RapportView.as_view(), name="rapports"),
     # commandes (formulaire avec lignes)
@@ -28,6 +48,9 @@ urlpatterns = [
     path("commandes/<int:pk>/supprimer/", v.CommandeDelete.as_view(), name="commande_delete"),
     path("commandes/<int:pk>/statut/", v.commande_statut, name="commande_statut"),
     path("commandes/<int:pk>/facturer/", v.commande_facturer, name="commande_facturer"),
+    path("commandes/<int:pk>/valider/", v.commande_valider, name="commande_valider"),
+    path("commandes/<int:pk>/refuser/", v.commande_refuser, name="commande_refuser"),
+    path("paiements/<int:pk>/verifier/", v.paiement_verifier, name="paiement_verifier"),
     *crud("categorie", v.CategorieList, v.CategorieCreate, v.CategorieUpdate, v.CategorieDelete, v.CategorieDetail),
     *crud("produit", v.ProduitList, v.ProduitCreate, v.ProduitUpdate, v.ProduitDelete, v.ProduitDetail),
     *crud("client", v.ClientList, v.ClientCreate, v.ClientUpdate, v.ClientDelete, v.ClientDetail),
@@ -35,4 +58,11 @@ urlpatterns = [
     *crud("approvisionnement", v.ApproList, v.ApproCreate, v.ApproUpdate, v.ApproDelete),
     *crud("facture", v.FactureList, v.FactureCreate, v.FactureUpdate, v.FactureDelete, v.FactureDetail),
     *crud("paiement", v.PaiementList, v.PaiementCreate, v.PaiementUpdate, v.PaiementDelete),
+    # Utilisateurs (administrateurs uniquement)
+    path("utilisateurs/", u.utilisateur_list, name="utilisateur_list"),
+    path("utilisateurs/nouveau/", u.utilisateur_create, name="utilisateur_create"),
+    path("utilisateurs/<int:pk>/", u.utilisateur_update, name="utilisateur_update"),
+    path("utilisateurs/<int:pk>/mot-de-passe/", u.utilisateur_mot_de_passe, name="utilisateur_mot_de_passe"),
+    path("utilisateurs/<int:pk>/activer/", u.utilisateur_activer, name="utilisateur_activer"),
+    path("utilisateurs/<int:pk>/supprimer/", u.utilisateur_delete, name="utilisateur_delete"),
 ]

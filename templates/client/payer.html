@@ -1,0 +1,53 @@
+{% extends "client/base_client.html" %}{% load ventes_extras %}
+{% block title %}Paiement {{ cmd.numero }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-8 col-xl-7">
+<a href="{% url 'client_commande' cmd.pk %}" class="btn btn-link px-0 mb-2"><i class="bi bi-arrow-left"></i> Retour au reçu</a>
+<div class="card"><div class="card-body p-4 p-md-5">
+  <div class="d-flex justify-content-between flex-wrap gap-2 align-items-start mb-4">
+    <div><h3 class="fw-bold mb-1">Paiement</h3><div class="text-muted">Commande {{ cmd.numero }} · Facture {{ facture.numero }}</div></div>
+    <div class="text-end"><div class="small text-muted">Montant à payer</div><div class="fs-3 fw-bold text-vert">{{ facture.reste_a_payer|money }}</div></div>
+  </div>
+  <form method="post">{% csrf_token %}
+    <label class="form-label">Choisissez votre mode de paiement</label>
+    <div class="row g-2 mb-3 modes-paiement">
+      {% for radio in form.mode %}
+        <div class="col-sm-6">
+          <label class="mode {% if radio.data.value == form.mode.value %}choisi{% endif %}">
+            {{ radio.tag }}
+            <span class="ico"><i class="bi {% if radio.data.value == 'orange_money' %}bi-phone{% elif radio.data.value == 'mtn_momo' %}bi-phone-vibrate{% elif radio.data.value == 'virement' %}bi-bank{% else %}bi-cash-stack{% endif %}"></i></span>
+            <span class="fw-semibold">{{ radio.choice_label }}</span>
+          </label>
+        </div>
+      {% endfor %}
+    </div>
+    {% for e in form.mode.errors %}<div class="text-danger small mb-2">{{ e }}</div>{% endfor %}
+    <div class="alert alert-info small d-none" id="instructions"></div>
+    <div class="mb-3" id="bloc-reference">
+      <label class="form-label" for="{{ form.reference.id_for_label }}">{{ form.reference.label }}</label>
+      <input name="reference" id="{{ form.reference.id_for_label }}" value="{{ form.reference.value|default:'' }}" class="form-control" placeholder="Ex. : MP231228.1530.A12345">
+      <div class="form-text">{{ form.reference.help_text }}</div>
+      {% for e in form.reference.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+    </div>
+    <button class="btn btn-success btn-lg w-100"><i class="bi bi-shield-check"></i> Confirmer le paiement de {{ facture.reste_a_payer|money }}</button>
+    <div class="small text-muted mt-3 text-center">Votre paiement sera vérifié par Azirate, puis vous recevrez une notification de confirmation.</div>
+  </form>
+</div></div>
+</div></div>
+{{ instructions|json_script:"instructions-data" }}
+{% endblock %}
+{% block scripts %}
+<script>
+const INSTR = JSON.parse(document.getElementById('instructions-data').textContent);
+const boite = document.getElementById('instructions'), ref = document.getElementById('bloc-reference');
+function maj() {
+  const choix = document.querySelector('[name=mode]:checked');
+  document.querySelectorAll('.modes-paiement .mode').forEach(l => l.classList.toggle('choisi', l.contains(choix)));
+  if (!choix) return;
+  boite.textContent = INSTR[choix.value] || ''; boite.classList.toggle('d-none', !INSTR[choix.value]);
+  ref.classList.toggle('d-none', choix.value === 'especes');
+}
+document.querySelectorAll('[name=mode]').forEach(r => r.addEventListener('change', maj));
+maj();
+</script>
+{% endblock %}

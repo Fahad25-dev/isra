@@ -16,9 +16,13 @@ from django.db import transaction
 from ventes.models import (Approvisionnement, Categorie, Client, Commande, Facture, Fournisseur,
                            LigneCommande, Paiement, Produit)
 
-# Compte de démonstration (local uniquement) — à changer en production.
+# Comptes de démonstration (local uniquement) — à changer en production.
 DEMO_USER = os.environ.get("AZIRATE_DEMO_USER", "admin")
 DEMO_PASSWORD = os.environ.get("AZIRATE_DEMO_PASSWORD", "azirate2026")
+DEMO_CLIENT_EMAIL = "client.demo@azirate.local"
+DEMO_CLIENT_PASSWORD = os.environ.get("AZIRATE_DEMO_CLIENT_PASSWORD", "clientdemo2026")
+# Quantité minimum à commander selon l'unité
+MINIMUMS = {"kg": 5, "sac": 1, "caisse": 1, "piece": 2, "botte": 1, "litre": 2, "plateau": 1, "tonne": 1}
 
 # nom, icône, couleur, description, [(produit, unité, prix_vente, saison_pic (mois) ou None)]
 CATALOGUE = [
@@ -97,6 +101,7 @@ class Command(BaseCommand):
                     nom=pnom, categorie=cat, unite=unite, prix_vente=prix,
                     prix_achat=round(prix * random.uniform(0.6, 0.75), -2),
                     stock_initial=random.randint(80, 300), seuil_alerte=random.choice([10, 20, 30]),
+                    quantite_min=MINIMUMS.get(unite, 1),
                     description=f"{pnom} de qualité, sélectionné auprès de producteurs locaux.",
                 )
                 p.pic, p.popularite = pic, random.uniform(0.5, 1.6)
@@ -105,6 +110,9 @@ class Command(BaseCommand):
         clients = [Client.objects.create(nom=n, type_client=t, ville=v, telephone=f"+224 6{random.randint(10, 69)} "
                                          f"{random.randint(10, 99)} {random.randint(10, 99)} {random.randint(10, 99)}")
                    for n, t, v in CLIENTS]
+        demo = User.objects.filter(username=DEMO_CLIENT_EMAIL).first() or User.objects.create_user(
+            DEMO_CLIENT_EMAIL, DEMO_CLIENT_EMAIL, DEMO_CLIENT_PASSWORD, first_name="Fatoumata Sylla")
+        Client.objects.filter(nom="Fatoumata Sylla").update(user=demo, email=DEMO_CLIENT_EMAIL)
         fournisseurs = [Fournisseur.objects.create(nom=n, ville=v, contact="Responsable commercial",
                                                    telephone=f"+224 62{random.randint(0, 9)} {random.randint(10, 99)} "
                                                              f"{random.randint(10, 99)} {random.randint(10, 99)}")

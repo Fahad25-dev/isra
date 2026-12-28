@@ -1,0 +1,79 @@
+{% extends "client/base_client.html" %}{% load ventes_extras %}
+{% block title %}Boutique{% endblock %}
+{% block content %}
+<div class="hero mb-4">
+  <span class="etiquette"><i class="bi bi-patch-check-fill"></i> Qualité locale garantie</span>
+  <h2 class="mb-2">Produits agricoles frais, du producteur au consommateur</h2>
+  <p class="mb-3 opacity-75" style="max-width:560px">Choisissez vos produits, indiquez les quantités et recevez immédiatement votre reçu. Votre commande est confirmée aussitôt et vous payez en toute simplicité.</p>
+  <div class="d-flex flex-wrap gap-3 small fw-semibold">
+    <span><i class="bi bi-1-circle-fill"></i> Je remplis mon panier</span>
+    <span><i class="bi bi-2-circle-fill"></i> Je commande et reçois mon reçu</span>
+    <span><i class="bi bi-3-circle-fill"></i> Je paie</span>
+    <span><i class="bi bi-4-circle-fill"></i> Je suis livré</span>
+  </div>
+</div>
+
+<div class="chips mb-4">
+  <a href="?{% if q %}q={{ q }}{% endif %}" class="chip {% if not categorie_active %}active{% endif %}"><i class="bi bi-grid"></i> Tout</a>
+  {% for c in categories %}<a href="?categorie={{ c.pk }}{% if q %}&q={{ q }}{% endif %}" class="chip {% if categorie_active == c.pk|stringformat:'s' %}active{% endif %}"><i class="bi {{ c.icone }}"></i> {{ c.nom }} <span class="badge rounded-pill">{{ c.n }}</span></a>{% endfor %}
+</div>
+
+{% if q %}<p class="text-muted">Résultats pour « <b>{{ q }}</b> » · <a href="?">effacer</a></p>{% endif %}
+
+<div class="row g-4">
+{% for p in page %}
+  <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
+    <div class="card produit-card grille">
+      <div class="vignette" style="background:linear-gradient(135deg,{{ p.categorie.couleur }}12,{{ p.categorie.couleur }}30)">
+        {% if p.image %}<img src="{{ p.image.url }}" alt="{{ p.nom }}" loading="lazy">{% else %}<span class="emoji">{{ p.emoji }}</span>{% endif %}
+        <span class="etiquette-cat"><span class="pastille" style="background:{{ p.categorie.couleur }}"></span>{{ p.categorie }}</span>
+        {% if p.stock_calc <= 0 %}<span class="etiquette-etat badge badge-soft badge-soft-secondary">Rupture</span>
+        {% elif p.pk|stringformat:'s' in panier %}<span class="etiquette-etat badge badge-soft badge-soft-success">Dans le panier</span>{% endif %}
+      </div>
+      <div class="card-body d-flex flex-column">
+        <h6 class="mb-1">{{ p.nom }}</h6>
+        <div class="small text-muted mb-2" style="min-height:2.4em">{{ p.description|truncatechars:70 }}</div>
+        <div class="prix mb-1">{{ p.prix_vente|money:"" }}<small class="text-muted fw-semibold" style="font-size:.72rem"> GNF / {{ p.get_unite_display|lower }}</small></div>
+        <div class="small text-muted mb-3"><i class="bi bi-info-circle"></i> Minimum : <b>{{ p.quantite_min|qty }} {{ p.unite }}</b></div>
+        {% if p.stock_calc > 0 %}
+        <form method="post" action="{% url 'panier_ajouter' p.pk %}" class="ajout-panier mt-auto d-flex gap-2">{% csrf_token %}
+          <input type="hidden" name="suivant" value="{{ request.get_full_path }}">
+          <div class="input-group input-group-sm qte">
+            <button type="button" class="btn btn-outline-secondary moins" aria-label="Moins"><i class="bi bi-dash"></i></button>
+            <input type="number" name="quantite" class="form-control text-center" value="{{ p.quantite_min|qty }}" min="{{ p.quantite_min|stringformat:'s' }}" step="any" max="{{ p.stock_calc|stringformat:'s' }}" data-min="{{ p.quantite_min|stringformat:'s' }}" aria-label="Quantité">
+            <button type="button" class="btn btn-outline-secondary plus" aria-label="Plus"><i class="bi bi-plus"></i></button>
+          </div>
+          <button class="btn btn-success btn-sm flex-shrink-0" title="Ajouter au panier"><i class="bi bi-basket2"></i></button>
+        </form>
+        {% else %}<button class="btn btn-light btn-sm mt-auto" disabled>Indisponible</button>{% endif %}
+      </div>
+    </div>
+  </div>
+{% empty %}
+  <div class="col-12 text-center text-muted py-5"><i class="bi bi-basket fs-1 d-block"></i>Aucun produit trouvé.</div>
+{% endfor %}
+</div>
+{% include "ventes/_pagination.html" with page_obj=page %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('.ajout-panier').forEach(f => {
+  const champ = f.querySelector('[name=quantite]'), min = parseFloat(champ.dataset.min) || 1;
+  const pas = min >= 1 ? 1 : min;
+  f.querySelector('.plus').onclick = () => champ.value = +(parseFloat(champ.value || 0) + pas).toFixed(2);
+  f.querySelector('.moins').onclick = () => champ.value = Math.max(min, +(parseFloat(champ.value || 0) - pas).toFixed(2));
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    const r = await fetch(f.action, { method: 'POST', body: new FormData(f), headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    const d = await r.json();
+    if (d.ok) {
+      const b = document.getElementById('panier-nb'); b.textContent = d.nb; b.classList.remove('d-none');
+      toast('Ajouté au panier', d.message, '{% url "panier" %}');
+      const carte = f.closest('.card').querySelector('.vignette');
+      if (!carte.querySelector('.etiquette-etat')) carte.insertAdjacentHTML('beforeend', '<span class="etiquette-etat badge badge-soft badge-soft-success">Dans le panier</span>');
+    } else toast('Quantité non valide', d.erreur, null, 'erreur');
+  });
+});
+</script>
+{% endblock %}

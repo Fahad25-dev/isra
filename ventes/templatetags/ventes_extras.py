@@ -65,3 +65,9 @@ def page_url(context, param, numero):
     q = context["request"].GET.copy()
     q[param] = numero
     return "?" + q.urlencode()
+
+
+@register.filter
+def get_item(d, cle):
+    """{{ dico|get_item:cle }} — lecture d'un dictionnaire dans un gabarit."""
+    return d.get(cle) if hasattr(d, "get") else None

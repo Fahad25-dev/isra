@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.conf import settings
 from django.db import models
 from django.db.models import DecimalField, F, Sum, Value
 from django.db.models.functions import Coalesce
@@ -90,6 +91,23 @@ class Categorie(models.Model):
         return reverse("categorie_detail", args=[self.pk])
 
 
+def reduire_image(chemin, taille_max=900):
+    """Réduit une photo envoyée (souvent plusieurs Mo depuis un téléphone) pour des pages légères."""
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(chemin) as img:
+            img = ImageOps.exif_transpose(img)
+            if max(img.size) <= taille_max and img.format in ("JPEG", "WEBP"):
+                return
+            fmt = img.format if img.format in ("JPEG", "PNG", "WEBP") else "JPEG"
+            img.thumbnail((taille_max, taille_max))
+            if fmt == "JPEG" and img.mode not in ("RGB", "L"):
+                img = img.convert("RGB")
+            img.save(chemin, fmt, quality=82, optimize=True)
+    except Exception:
+        pass  # une image illisible ne doit pas bloquer l'enregistrement du produit
+
+
 class Produit(models.Model):
     UNITES = [
         ("kg", "Kilogramme"), ("tonne", "Tonne"), ("sac", "Sac"), ("litre", "Litre"),
@@ -105,6 +123,9 @@ class Produit(models.Model):
     prix_vente = models.DecimalField("Prix de vente", max_digits=14, decimal_places=2)
     stock_initial = models.DecimalField("Stock initial", max_digits=14, decimal_places=2, default=0)
     seuil_alerte = models.DecimalField("Seuil d'alerte", max_digits=14, decimal_places=2, default=10)
+    quantite_min = models.DecimalField(
+        "Quantité minimum à commander", max_digits=14, decimal_places=2, default=1,
+        help_text="Un client ne pourra pas commander moins que cette quantité (dans l'unité du produit).")
     actif = models.BooleanField("Actif (visible en boutique)", default=True)
     date_creation = models.DateTimeField(auto_now_add=True)
 
@@ -113,6 +134,12 @@ class Produit(models.Model):
 
     def __str__(self):
         return self.nom
+
+    def save(self, *args, **kwargs):
+        nouvelle = self.image and not getattr(self.image, "_committed", True)
+        super().save(*args, **kwargs)
+        if nouvelle:
+            reduire_image(self.image.path)
 
     def get_absolute_url(self):
         return reverse("produit_detail", args=[self.pk])
@@ -165,6 +192,8 @@ class Client(models.Model):
         ("particulier", "Particulier"), ("grossiste", "Grossiste"), ("detaillant", "Détaillant"),
         ("restaurant", "Restaurant / Hôtel"), ("entreprise", "Entreprise"),
     ]
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name="client", verbose_name="Compte en ligne")
     nom = models.CharField("Nom complet / Raison sociale", max_length=150)
     type_client = models.CharField("Type", max_length=20, choices=TYPES, default="particulier")
     telephone = models.CharField("Téléphone", max_length=30, blank=True)
@@ -212,9 +241,12 @@ class Commande(models.Model):
     statut = models.CharField("Statut", max_length=20, choices=STATUTS, default=EN_ATTENTE)
     adresse_livraison = models.CharField("Adresse de livraison", max_length=255, blank=True)
     notes = models.TextField("Notes", blank=True)
+    en_ligne = models.BooleanField("Passée en ligne par le client", default=False)
+    date_creation = models.DateTimeField(auto_now_add=True, null=True)
 
     class Meta:
         ordering = ["-date", "-id"]
+        indexes = [models.Index(fields=["statut"]), models.Index(fields=["-date", "-id"])]
 
     def __str__(self):
         return self.numero or f"Commande #{self.pk}"
@@ -255,6 +287,7 @@ class Facture(models.Model):
 
     class Meta:
         ordering = ["-date_emission", "-id"]
+        indexes = [models.Index(fields=["statut"])]
 
     def __str__(self):
         return self.numero or f"Facture #{self.pk}"
@@ -272,15 +305,25 @@ class Facture(models.Model):
     def montant_total(self):
         return self.commande.total
 
+    def _somme_paiements(self, statut):
+        # .all() profite du prefetch_related("paiements") : aucune requête en plus dans les listes
+        return sum((p.montant for p in self.paiements.all() if p.statut == statut), Decimal("0"))
+
     @property
     def montant_paye(self):
-        return self.paiements.aggregate(t=Coalesce(Sum("montant"), ZERO))["t"]
+        return self._somme_paiements(Paiement.CONFIRME)
+
+    @property
+    def montant_en_verification(self):
+        return self._somme_paiements(Paiement.EN_VERIFICATION)
 
     @property
     def reste_a_payer(self):
         return self.montant_total - self.montant_paye
 
     def maj_statut(self):
+        if hasattr(self, "_prefetched_objects_cache"):
+            self._prefetched_objects_cache.pop("paiements", None)  # repartir des paiements à jour
         paye, total = self.montant_paye, self.montant_total
         statut = self.PAYEE if paye >= total and total > 0 else (self.PARTIELLE if paye > 0 else self.IMPAYEE)
         if statut != self.statut:
@@ -293,11 +336,15 @@ class Paiement(models.Model):
         ("especes", "Espèces"), ("orange_money", "Orange Money"), ("mtn_momo", "MTN Mobile Money"),
         ("virement", "Virement bancaire"), ("cheque", "Chèque"),
     ]
+    EN_VERIFICATION, CONFIRME, REJETE = "en_verification", "confirme", "rejete"
+    STATUTS = [(EN_VERIFICATION, "En vérification"), (CONFIRME, "Confirmé"), (REJETE, "Rejeté")]
     facture = models.ForeignKey(Facture, on_delete=models.CASCADE, related_name="paiements")
     date = models.DateField("Date", default=timezone.localdate)
     montant = models.DecimalField("Montant", max_digits=14, decimal_places=2)
     mode = models.CharField("Mode de paiement", max_length=20, choices=MODES, default="especes")
     reference = models.CharField("Référence", max_length=100, blank=True)
+    statut = models.CharField("Statut", max_length=20, choices=STATUTS, default=CONFIRME)
+    par_client = models.BooleanField("Déclaré par le client", default=False)
 
     class Meta:
         ordering = ["-date", "-id"]
@@ -334,3 +381,42 @@ class Approvisionnement(models.Model):
     @property
     def montant(self):
         return (self.quantite * self.prix_unitaire).quantize(Decimal("0.01"))
+
+
+class Notification(models.Model):
+    """Message affiché dans la cloche de l'interface (admin ou client)."""
+    TYPES = [("commande", "Commande"), ("validation", "Validation"), ("paiement", "Paiement"),
+             ("refus", "Refus"), ("info", "Information")]
+    destinataire = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
+    type = models.CharField(max_length=20, choices=TYPES, default="info")
+    titre = models.CharField(max_length=150)
+    message = models.CharField(max_length=255, blank=True)
+    lien = models.CharField(max_length=255, blank=True)
+    lue = models.BooleanField(default=False)
+    date = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]
+        indexes = [models.Index(fields=["destinataire", "lue"]), models.Index(fields=["destinataire", "-date"])]
+
+    def __str__(self):
+        return self.titre
+
+    ICONES = {"commande": ("bi-cart-check", "#fef3c7", "#b45309"), "validation": ("bi-check2-circle", "#dcfce7", "#15803d"),
+              "paiement": ("bi-wallet2", "#e0f2fe", "#0369a1"), "refus": ("bi-x-circle", "#fee2e2", "#b91c1c"),
+              "info": ("bi-info-circle", "#f1f5f9", "#475569")}
+
+    @property
+    def style(self):
+        return self.ICONES.get(self.type, self.ICONES["info"])
+
+    @classmethod
+    def aux_admins(cls, titre, message="", lien="", type="info"):
+        from django.contrib.auth import get_user_model
+        admins = get_user_model().objects.filter(is_staff=True, is_active=True)
+        cls.objects.bulk_create([cls(destinataire=u, titre=titre, message=message, lien=lien, type=type) for u in admins])
+
+    @classmethod
+    def au_client(cls, client, titre, message="", lien="", type="info"):
+        if client and client.user_id:
+            cls.objects.create(destinataire_id=client.user_id, titre=titre, message=message, lien=lien, type=type)

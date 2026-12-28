@@ -11,7 +11,7 @@
   </div>
 </div>
 <div class="row g-3 mb-3">
-  <div class="col-6 col-lg-3"><div class="card kpi"><div class="ico"><i class="bi bi-tag"></i></div><div><div class="valeur">{{ object.prix_vente|money }}</div><div class="libelle">Prix de vente / {{ object.get_unite_display|lower }}</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="ico"><i class="bi bi-tag"></i></div><div><div class="valeur">{{ object.prix_vente|money }}</div><div class="libelle">Prix / {{ object.get_unite_display|lower }} · min. {{ object.quantite_min|qty }} {{ object.unite }}</div></div></div></div>
   <div class="col-6 col-lg-3"><div class="card kpi"><div class="ico {% if object.stock <= object.seuil_alerte %}rouge{% else %}bleu{% endif %}"><i class="bi bi-boxes"></i></div><div><div class="valeur">{{ object.stock|qty }}</div><div class="libelle">En stock ({{ object.unite }})</div></div></div></div>
   <div class="col-6 col-lg-3"><div class="card kpi"><div class="ico"><i class="bi bi-graph-up-arrow"></i></div><div><div class="valeur">{{ total_ca|money }}</div><div class="libelle">CA sur 12 mois</div></div></div></div>
   <div class="col-6 col-lg-3"><div class="card kpi"><div class="ico orange"><i class="bi bi-percent"></i></div><div><div class="valeur">{% if tendance is None %}—{% elif tendance >= 0 %}<span class="tendance-up">+{{ tendance }} %</span>{% else %}<span class="tendance-down">{{ tendance }} %</span>{% endif %}</div><div class="libelle">Tendance (3 derniers mois)</div></div></div></div>
@@ -32,6 +32,7 @@
 </div>
 {{ chart_data|json_script:"chart-data" }}
 {% endblock %}
+{% block chartjs %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>{% endblock %}
 {% block scripts %}
 <script>
 const D = JSON.parse(document.getElementById('chart-data').textContent);

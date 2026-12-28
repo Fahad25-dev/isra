@@ -1,0 +1,18 @@
+{% load ventes_extras %}
+<div class="table-responsive"><table class="table table-hover mb-0">
+  <thead><tr><th>N° commande</th><th>Date</th><th class="text-center">Produits</th><th class="text-end">Montant</th><th>Commande</th><th>Paiement</th><th></th></tr></thead>
+  <tbody>{% for c in commandes %}
+    <tr>
+      <td><a href="{% url 'client_commande' c.pk %}" class="fw-semibold">{{ c.numero }}</a></td>
+      <td>{{ c.date|date:"d/m/Y" }}</td>
+      <td class="text-center">{{ c.lignes.all|length }}</td>
+      <td class="text-end fw-semibold">{{ c.total|money }}</td>
+      <td><span class="badge badge-soft badge-soft-{{ c.statut|statut_badge }}">{% if c.statut == 'annulee' %}Annulée / refusée{% else %}{{ c.get_statut_display }}{% endif %}</span></td>
+      <td>{% if c.facture %}{% if c.facture.montant_en_verification %}<span class="badge badge-soft badge-soft-info">En vérification</span>{% else %}<span class="badge badge-soft badge-soft-{{ c.facture.statut|statut_badge }}">{{ c.facture.get_statut_display }}</span>{% endif %}{% else %}<span class="text-muted small">—</span>{% endif %}</td>
+      <td class="text-end text-nowrap">
+        <a href="{% url 'client_commande' c.pk %}" class="btn btn-sm btn-outline-success" title="Voir le reçu"><i class="bi bi-receipt"></i></a>
+        {% if c.facture and c.facture.reste_a_payer > 0 and not c.facture.montant_en_verification and c.statut != 'annulee' %}<a href="{% url 'client_payer' c.pk %}" class="btn btn-sm btn-success" style="width:auto;padding:0 .7rem">Payer</a>{% endif %}
+      </td>
+    </tr>
+  {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">Vous n'avez pas encore passé de commande. <a href="{% url 'boutique' %}">Découvrir la boutique</a></td></tr>{% endfor %}</tbody>
+</table></div>

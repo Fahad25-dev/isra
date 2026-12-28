@@ -1,0 +1,93 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}{% if objet %}{{ objet.get_full_name|default:objet.username }}{% else %}Nouveau compte{% endif %}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h3 class="page-titre"><i class="bi bi-person-badge"></i> {% if objet %}{{ objet.get_full_name|default:objet.username }}
+    <span class="badge fs-6 badge-soft badge-soft-{{ role_actuel.2 }}"><i class="bi {{ role_actuel.1 }}"></i> {{ role_actuel.0 }}</span>
+    {% if not objet.is_active %}<span class="badge fs-6 badge-soft badge-soft-secondary">Désactivé</span>{% endif %}{% else %}Créer un compte{% endif %}</h3>
+  <a href="{% url 'utilisateur_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Utilisateurs</a>
+</div>
+
+{% if mdp_genere %}
+<div class="alert alert-warning d-flex flex-wrap align-items-center gap-3">
+  <i class="bi bi-key fs-4"></i>
+  <div class="flex-grow-1"><div class="fw-bold">Mot de passe généré — notez-le maintenant, il ne sera plus affiché.</div>
+    <div class="small">Communiquez-le à l'utilisateur : identifiant <b>{{ objet.username }}</b></div></div>
+  <code class="fs-5 px-3 py-1 bg-white rounded border" id="mdp">{{ mdp_genere }}</code>
+  <button type="button" class="btn btn-sm btn-outline-dark" onclick="navigator.clipboard.writeText(document.getElementById('mdp').textContent);this.innerHTML='<i class=&quot;bi bi-check2&quot;></i> Copié'"><i class="bi bi-clipboard"></i> Copier</button>
+</div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="{% if objet %}col-xl-8{% else %}col-12{% endif %}" {% if not objet %}style="max-width:960px"{% endif %}>
+    <form method="post" class="card" novalidate>{% csrf_token %}
+      <div class="card-header"><i class="bi bi-person-lines-fill"></i> Informations du compte</div>
+      <div class="card-body">
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+        <label class="form-label fw-semibold">Rôle</label>
+        <div class="row g-2 mb-3 choix-role">
+          {% for radio in form.role %}{% with info=role_info|get_item:radio.data.value %}
+          <div class="col-md-4"><label class="mode h-100 {% if radio.data.selected %}choisi{% endif %}">
+            {{ radio.tag }}
+            <span><span class="fw-bold d-block"><i class="bi {{ info.1 }} text-{{ info.2 }}"></i> {{ info.0 }}</span><span class="small text-muted">{{ info.3 }}</span></span>
+          </label></div>{% endwith %}{% endfor %}
+        </div>
+        {% for e in form.role.errors %}<div class="text-danger small mb-2">{{ e }}</div>{% endfor %}
+        <div class="row g-3">
+          {% for f in form %}{% if f.name != 'role' and f.name != 'actif' %}
+          <div class="col-md-6 {% if f.name == 'telephone' or f.name == 'ville' or f.name == 'type_client' %}champ-client{% endif %}">
+            <label class="form-label fw-semibold" for="{{ f.id_for_label }}">{{ f.label }}{% if f.field.required %} <span class="text-danger">*</span>{% endif %}</label>
+            {% if f.name == 'mot_de_passe' %}<div class="input-group">{{ f }}<button type="button" class="btn btn-outline-secondary" onclick="const i=this.previousElementSibling;i.type=i.type==='password'?'text':'password'" title="Afficher"><i class="bi bi-eye"></i></button></div>{% else %}{{ f }}{% endif %}
+            {% if f.help_text %}<div class="form-text">{{ f.help_text }}</div>{% endif %}
+            {% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+          </div>{% endif %}{% endfor %}
+          <div class="col-12"><div class="form-check form-switch">{{ form.actif }} <label class="form-check-label" for="{{ form.actif.id_for_label }}">{{ form.actif.label }}</label></div>
+            {% for e in form.actif.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+        </div>
+      </div>
+      <div class="card-footer bg-white d-flex gap-2">
+        <button class="btn btn-success"><i class="bi bi-check-lg"></i> {% if objet %}Enregistrer{% else %}Créer le compte{% endif %}</button>
+        <a href="{% url 'utilisateur_list' %}" class="btn btn-light">Annuler</a>
+      </div>
+    </form>
+  </div>
+
+  {% if objet %}
+  <div class="col-xl-4">
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-key"></i> Mot de passe</div><div class="card-body">
+      <form method="post" action="{% url 'utilisateur_mot_de_passe' objet.pk %}">{% csrf_token %}
+        <label class="form-label small">{{ form_mdp.mot_de_passe.label }}</label>
+        {{ form_mdp.mot_de_passe }}
+        <div class="form-text mb-2">{{ form_mdp.mot_de_passe.help_text }}</div>
+        <button class="btn btn-outline-success w-100"><i class="bi bi-arrow-repeat"></i> Réinitialiser le mot de passe</button>
+      </form>
+    </div></div>
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-info-circle"></i> Activité</div>
+      <ul class="list-group list-group-flush small">
+        <li class="list-group-item d-flex justify-content-between"><span class="text-muted">Identifiant</span><span class="fw-semibold">{{ objet.username }}</span></li>
+        <li class="list-group-item d-flex justify-content-between"><span class="text-muted">Créé le</span><span>{{ objet.date_joined|date:"d/m/Y H:i" }}</span></li>
+        <li class="list-group-item d-flex justify-content-between"><span class="text-muted">Dernière connexion</span><span>{{ objet.last_login|date:"d/m/Y H:i"|default:"Jamais" }}</span></li>
+        {% if client %}<li class="list-group-item d-flex justify-content-between"><span class="text-muted">Fiche client</span><a href="{% url 'client_detail' client.pk %}">{{ client.nom }} · {{ nb_commandes }} commande(s)</a></li>{% endif %}
+      </ul></div>
+    {% if not moi %}
+    <div class="card border-danger-subtle"><div class="card-body d-flex flex-column gap-2">
+      <form method="post" action="{% url 'utilisateur_activer' objet.pk %}">{% csrf_token %}<input type="hidden" name="suivant" value="{{ request.path }}">
+        <button class="btn btn-outline-{% if objet.is_active %}warning{% else %}success{% endif %} w-100"><i class="bi {% if objet.is_active %}bi-pause-circle{% else %}bi-play-circle{% endif %}"></i> {% if objet.is_active %}Désactiver le compte{% else %}Réactiver le compte{% endif %}</button></form>
+      <a href="{% url 'utilisateur_delete' objet.pk %}" class="btn btn-outline-danger w-100"><i class="bi bi-trash"></i> Supprimer le compte</a>
+    </div></div>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function majRole() {
+  const r = document.querySelector('[name=role]:checked');
+  document.querySelectorAll('.choix-role .mode').forEach(l => l.classList.toggle('choisi', l.contains(r)));
+  document.querySelectorAll('.champ-client').forEach(c => c.classList.toggle('d-none', !r || r.value !== 'client'));
+}
+document.querySelectorAll('[name=role]').forEach(r => r.addEventListener('change', majRole));
+majRole();
+</script>
+{% endblock %}

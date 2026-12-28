@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Utilisateurs{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h3 class="page-titre"><i class="bi bi-person-badge"></i> Utilisateurs</h3>
+  <div class="dropdown">
+    <button class="btn btn-success dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-person-plus"></i> Créer un compte</button>
+    <div class="dropdown-menu dropdown-menu-end">
+      <a class="dropdown-item" href="{% url 'utilisateur_create' %}?role=admin"><i class="bi bi-shield-lock text-danger"></i> Administrateur</a>
+      <a class="dropdown-item" href="{% url 'utilisateur_create' %}?role=gestionnaire"><i class="bi bi-person-gear text-primary"></i> Gestionnaire</a>
+      <a class="dropdown-item" href="{% url 'utilisateur_create' %}?role=client"><i class="bi bi-person text-success"></i> Client</a>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg"><a href="?" class="card kpi lien-kpi {% if not role and not statut %}actif{% endif %}"><div class="ico"><i class="bi bi-people"></i></div><div><div class="valeur">{{ stats.total }}</div><div class="libelle">Comptes</div></div></a></div>
+  <div class="col-6 col-lg"><a href="?role=admin" class="card kpi lien-kpi {% if role == 'admin' %}actif{% endif %}"><div class="ico rouge"><i class="bi bi-shield-lock"></i></div><div><div class="valeur">{{ stats.admins }}</div><div class="libelle">Administrateurs</div></div></a></div>
+  <div class="col-6 col-lg"><a href="?role=gestionnaire" class="card kpi lien-kpi {% if role == 'gestionnaire' %}actif{% endif %}"><div class="ico bleu"><i class="bi bi-person-gear"></i></div><div><div class="valeur">{{ stats.gestionnaires }}</div><div class="libelle">Gestionnaires</div></div></a></div>
+  <div class="col-6 col-lg"><a href="?role=client" class="card kpi lien-kpi {% if role == 'client' %}actif{% endif %}"><div class="ico"><i class="bi bi-person"></i></div><div><div class="valeur">{{ stats.clients }}</div><div class="libelle">Clients</div></div></a></div>
+  <div class="col-6 col-lg"><a href="?statut=inactif" class="card kpi lien-kpi {% if statut == 'inactif' %}actif{% endif %}"><div class="ico orange"><i class="bi bi-person-slash"></i></div><div><div class="valeur">{{ stats.inactifs }}</div><div class="libelle">Désactivés</div></div></a></div>
+</div>
+
+<div class="card"><div class="card-body">
+  <form class="row g-2 align-items-center mb-3" method="get">
+    <div class="col-md-5"><div class="input-group"><span class="input-group-text bg-white"><i class="bi bi-search text-vert"></i></span>
+      <input name="q" value="{{ q }}" class="form-control" placeholder="Nom, email, téléphone…"></div></div>
+    <div class="col-md-3"><select name="role" class="form-select" onchange="this.form.submit()"><option value="">— Tous les rôles —</option>
+      {% for k, l in roles %}<option value="{{ k }}" {% if role == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><select name="statut" class="form-select" onchange="this.form.submit()"><option value="">— Statut —</option>
+      <option value="actif" {% if statut == 'actif' %}selected{% endif %}>Actifs</option><option value="inactif" {% if statut == 'inactif' %}selected{% endif %}>Désactivés</option></select></div>
+    <div class="col-auto"><button class="btn btn-outline-success"><i class="bi bi-funnel"></i></button> <a href="?" class="btn btn-link text-muted">Réinitialiser</a></div>
+  </form>
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Utilisateur</th><th>Rôle</th><th>Téléphone</th><th>Statut</th><th>Dernière connexion</th><th>Créé le</th><th></th></tr></thead>
+    <tbody>
+    {% for u in page %}
+      <tr class="{% if not u.is_active %}opacity-50{% endif %}">
+        <td><a href="{% url 'utilisateur_update' u.pk %}" class="d-flex align-items-center gap-2 text-reset">
+          <span class="avatar avatar-{{ u.role_info.2 }}">{{ u.first_name|default:u.username|slice:":2"|upper }}</span>
+          <span><span class="fw-semibold d-block">{{ u.get_full_name|default:u.username }}{% if u.pk == user.pk %} <span class="badge text-bg-light">vous</span>{% endif %}</span>
+            <span class="small text-muted">{{ u.email|default:u.username }}</span></span></a></td>
+        <td><span class="badge badge-soft badge-soft-{{ u.role_info.2 }}"><i class="bi {{ u.role_info.1 }}"></i> {{ u.role_info.0 }}</span></td>
+        <td class="small">{{ u.client.telephone|default:"—" }}</td>
+        <td>{% if u.is_active %}<span class="badge badge-soft badge-soft-success">Actif</span>{% else %}<span class="badge badge-soft badge-soft-secondary">Désactivé</span>{% endif %}</td>
+        <td class="small text-muted">{{ u.last_login|date:"d/m/Y H:i"|default:"Jamais" }}</td>
+        <td class="small text-muted">{{ u.date_joined|date:"d/m/Y" }}</td>
+        <td class="text-end text-nowrap">
+          <a href="{% url 'utilisateur_update' u.pk %}" class="btn btn-sm btn-outline-success" title="Modifier"><i class="bi bi-pencil"></i></a>
+          {% if u.pk != user.pk %}
+          <form method="post" action="{% url 'utilisateur_activer' u.pk %}" class="d-inline">{% csrf_token %}<input type="hidden" name="suivant" value="{{ request.get_full_path }}">
+            <button class="btn btn-sm btn-outline-{% if u.is_active %}warning{% else %}success{% endif %}" title="{% if u.is_active %}Désactiver{% else %}Activer{% endif %}"><i class="bi {% if u.is_active %}bi-pause-circle{% else %}bi-play-circle{% endif %}"></i></button></form>
+          <a href="{% url 'utilisateur_delete' u.pk %}" class="btn btn-sm btn-outline-danger" title="Supprimer"><i class="bi bi-trash"></i></a>
+          {% endif %}
+        </td>
+      </tr>
+    {% empty %}<tr><td colspan="7" class="text-center text-muted py-4"><i class="bi bi-inbox fs-3 d-block"></i>Aucun utilisateur.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% include "ventes/_pagination.html" with page_obj=page %}
+</div></div>
+{% endblock %}

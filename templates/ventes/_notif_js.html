@@ -1,0 +1,36 @@
+{# Toasts + interrogation périodique des nouvelles notifications #}
+<div class="toast-container position-fixed bottom-0 end-0 p-3" id="toasts" style="z-index:2000"></div>
+<script>
+(function () {
+  const cloche = document.getElementById('cloche');
+  window.toast = (titre, message, url, type) => {
+    const el = document.createElement('div');
+    el.className = 'toast toast-moderne show';
+    el.innerHTML = `<div class="d-flex gap-3 p-3 align-items-start">
+        <span class="ico ${type === 'erreur' ? 'rouge' : ''}"><i class="bi ${type === 'erreur' ? 'bi-exclamation-triangle' : 'bi-bell'}"></i></span>
+        <div class="flex-grow-1"><div class="fw-bold small">${titre}</div><div class="small text-muted">${message || ''}</div>
+        ${url ? `<a href="${url}" class="small fw-semibold">Voir</a>` : ''}</div>
+        <button type="button" class="btn-close btn-sm" aria-label="Fermer"></button></div>`;
+    el.querySelector('.btn-close').onclick = () => el.remove();
+    document.getElementById('toasts').appendChild(el);
+    setTimeout(() => el.remove(), 8000);
+  };
+  if (!cloche) return;
+  let dernier = +cloche.dataset.dernier;
+  async function verifier() {
+    try {
+      const r = await fetch(cloche.dataset.url + '?depuis=' + dernier, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+      if (!r.ok) return;
+      const d = await r.json();
+      const badge = cloche.querySelector('.compteur-cloche');
+      badge.textContent = d.nb; badge.classList.toggle('d-none', !d.nb);
+      d.nouvelles.forEach(n => toast(n.titre, n.message, n.url));
+      if (d.nouvelles.length) { cloche.classList.add('sonne'); setTimeout(() => cloche.classList.remove('sonne'), 1200); }
+      dernier = d.dernier;
+    } catch (e) {}
+  }
+  // Pas de requêtes quand l'onglet est en arrière-plan ; vérification immédiate au retour
+  setInterval(() => { if (!document.hidden) verifier(); }, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) verifier(); });
+})();
+</script>

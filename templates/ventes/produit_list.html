@@ -30,7 +30,7 @@
       </a>
       <div class="card-body d-flex flex-column">
         <h6 class="mb-1"><a href="{% url 'produit_detail' obj.pk %}" class="text-reset">{{ obj.nom }}</a></h6>
-        <div class="small text-muted mb-3">{{ obj.get_unite_display }}</div>
+        <div class="small text-muted mb-3">{{ obj.get_unite_display }} · min. commande <b>{{ obj.quantite_min|qty }} {{ obj.unite }}</b></div>
         <div class="d-flex justify-content-between align-items-end mt-auto">
           <div>
             <div class="prix">{{ obj.prix_vente|money:"" }}<small class="text-muted fw-semibold" style="font-size:.7rem"> GNF</small></div>

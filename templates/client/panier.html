@@ -1,0 +1,136 @@
+{% extends "client/base_client.html" %}{% load ventes_extras %}
+{% block title %}Mon panier{% endblock %}
+{% block content %}
+<h3 class="page-titre mb-4"><i class="bi bi-basket2"></i> Mon panier</h3>
+{% if lignes %}
+<form method="post" action="{% url 'commander' %}" id="form-panier">{% csrf_token %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-list-check"></i> {{ lignes|length }} produit(s)</span>
+        {% if client %}
+          <button class="btn btn-sm btn-success btn-commander"><i class="bi bi-bag-check"></i> Commander</button>
+        {% elif not user.is_authenticated %}
+          <button type="button" class="btn btn-sm btn-success btn-commander" data-sauver-puis="connexion"><i class="bi bi-bag-check"></i> Commander</button>
+        {% endif %}
+      </div>
+      <div class="list-group list-group-flush">
+      {% for l in lignes %}{% with p=l.produit %}
+        <div class="list-group-item ligne-panier {% if l.erreur %}bg-danger-subtle{% endif %}"
+             data-prix="{{ p.prix_vente|stringformat:'s' }}" data-min="{{ p.quantite_min|stringformat:'s' }}"
+             data-stock="{{ p.stock_calc|stringformat:'s' }}" data-unite="{{ p.unite }}" data-nom="{{ p.nom }}">
+          <div class="d-flex flex-wrap align-items-center gap-3">
+            <div class="mini-vignette" style="background:linear-gradient(135deg,{{ p.categorie.couleur }}12,{{ p.categorie.couleur }}30)">
+              {% if p.image %}<img src="{{ p.image.url }}" alt="" loading="lazy" decoding="async">{% else %}{{ p.emoji }}{% endif %}</div>
+            <div class="flex-grow-1" style="min-width:160px">
+              <div class="fw-bold">{{ p.nom }}</div>
+              <div class="small text-muted">{{ p.prix_vente|money }} / {{ p.get_unite_display|lower }} · min. {{ p.quantite_min|qty }} {{ p.unite }}</div>
+              <div class="small text-danger fw-semibold erreur {% if not l.erreur %}d-none{% endif %}"><i class="bi bi-exclamation-triangle"></i> <span>{{ l.erreur|default:'' }}</span></div>
+            </div>
+            <div class="input-group input-group-sm qte" style="width:170px">
+              <button type="button" class="btn btn-outline-secondary moins" aria-label="Moins"><i class="bi bi-dash"></i></button>
+              <input type="number" name="q_{{ p.pk }}" value="{{ l.quantite|qty }}" min="{{ p.quantite_min|stringformat:'s' }}" step="any" class="form-control text-center fw-bold" aria-label="Quantité">
+              <button type="button" class="btn btn-outline-secondary plus" aria-label="Plus"><i class="bi bi-plus"></i></button>
+            </div>
+            <div class="fw-bold text-end montant" style="width:130px">{{ l.montant|money }}</div>
+            <button class="btn btn-sm btn-outline-danger" formaction="{% url 'panier_retirer' p.pk %}" formnovalidate title="Retirer"><i class="bi bi-trash"></i></button>
+          </div>
+        </div>
+      {% endwith %}{% endfor %}
+      </div>
+    </div>
+    <a href="{% url 'boutique' %}" class="btn btn-link mt-2"><i class="bi bi-arrow-left"></i> Continuer mes achats</a>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card position-sticky" style="top: 90px">
+      <div class="card-header"><i class="bi bi-receipt"></i> Récapitulatif</div>
+      <div class="card-body">
+        <div id="recap">
+        {% for l in lignes %}<div class="d-flex justify-content-between small mb-1"><span class="text-muted">{{ l.produit.nom }} × <span class="r-qte">{{ l.quantite|qty }}</span></span><span class="r-montant">{{ l.montant|money:"" }}</span></div>{% endfor %}
+        </div>
+        <hr>
+        <div class="d-flex justify-content-between align-items-baseline mb-3"><span class="fw-semibold">Total à payer</span><span class="fs-4 fw-bold text-vert" id="total">{{ total|money }}</span></div>
+
+        {% if user.is_authenticated and client %}
+          <label class="form-label">Adresse de livraison</label>
+          <input name="adresse_livraison" class="form-control mb-2" value="{{ client.adresse|default:client.ville }}">
+          <label class="form-label">Note (facultatif)</label>
+          <textarea name="notes" rows="2" class="form-control mb-3" placeholder="Heure de livraison, précisions…"></textarea>
+          <button class="btn btn-success btn-lg w-100 btn-commander"><i class="bi bi-bag-check"></i> Commander</button>
+          <div class="small text-danger mt-2 d-none" id="msg-erreurs">Corrigez les quantités en rouge pour pouvoir commander.</div>
+          <div class="small text-muted mt-3"><i class="bi bi-info-circle"></i> Votre commande est confirmée immédiatement : vous recevez votre reçu et pouvez payer aussitôt.</div>
+        {% elif user.is_authenticated %}
+          <div class="alert alert-warning small mb-0">Ce compte est un compte de gestion. Connectez-vous avec un compte client pour commander.</div>
+        {% else %}
+          <button type="button" class="btn btn-success btn-lg w-100 mb-2 btn-commander" data-sauver-puis="connexion"><i class="bi bi-bag-check"></i> Commander</button>
+          <div class="small text-danger mb-2 d-none" id="msg-erreurs">Corrigez les quantités en rouge pour pouvoir commander.</div>
+          <p class="small text-muted mb-2">Connectez-vous ou créez votre compte client pour finaliser. Votre panier est conservé.</p>
+          <button type="button" class="btn btn-outline-success w-100" data-sauver-puis="inscription">Créer un compte client</button>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+</form>
+{% else %}
+<div class="card"><div class="card-body text-center py-5">
+  <div style="font-size:4rem">🧺</div>
+  <h5 class="fw-bold">Votre panier est vide</h5>
+  <p class="text-muted">Parcourez la boutique et ajoutez les produits de votre choix.</p>
+  <a href="{% url 'boutique' %}" class="btn btn-success"><i class="bi bi-shop"></i> Aller à la boutique</a>
+</div></div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* Total recalculé en direct : plus besoin de bouton « Mettre à jour » */
+const lignes = [...document.querySelectorAll('.ligne-panier')];
+const recap = [...document.querySelectorAll('#recap > div')];
+const fmtQ = v => +v.toFixed(2);
+function recalculer() {
+  let total = 0, erreurs = 0;
+  lignes.forEach((l, i) => {
+    const champ = l.querySelector('input'), q = parseFloat(champ.value) || 0;
+    const prix = parseFloat(l.dataset.prix), min = parseFloat(l.dataset.min), stock = parseFloat(l.dataset.stock);
+    let err = '';
+    if (q < min) err = `Minimum ${fmtQ(min)} ${l.dataset.unite} pour ce produit.`;
+    else if (q > stock) err = `Stock disponible : ${fmtQ(Math.max(stock, 0))} ${l.dataset.unite}.`;
+    l.querySelector('.erreur span').textContent = err;
+    l.querySelector('.erreur').classList.toggle('d-none', !err);
+    l.classList.toggle('bg-danger-subtle', !!err);
+    if (err) erreurs++;
+    const m = Math.round(q * prix);
+    total += m;
+    l.querySelector('.montant').textContent = fmt(m) + ' GNF';
+    recap[i].querySelector('.r-qte').textContent = fmtQ(q);
+    recap[i].querySelector('.r-montant').textContent = fmt(m);
+  });
+  document.getElementById('total').textContent = fmt(total) + ' GNF';
+  document.querySelectorAll('.btn-commander').forEach(b => b.disabled = erreurs > 0);
+  const msg = document.getElementById('msg-erreurs');
+  if (msg) msg.classList.toggle('d-none', !erreurs);
+}
+lignes.forEach(l => {
+  const champ = l.querySelector('input'), min = parseFloat(l.dataset.min), pas = min >= 1 ? 1 : min;
+  l.querySelector('.plus').onclick = () => { champ.value = fmtQ((parseFloat(champ.value) || 0) + pas); recalculer(); };
+  l.querySelector('.moins').onclick = () => { champ.value = Math.max(min, fmtQ((parseFloat(champ.value) || 0) - pas)); recalculer(); };
+  champ.addEventListener('input', recalculer);
+});
+document.getElementById('form-panier')?.addEventListener('submit', e => {
+  if (e.submitter && e.submitter.classList.contains('btn-commander')) {
+    e.submitter.disabled = true;
+    e.submitter.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Envoi de la commande…';
+  }
+});
+recalculer();
+// Visiteur non connecté : on enregistre les quantités puis on ouvre le modal de connexion / création de compte
+document.querySelectorAll('[data-sauver-puis]').forEach(b => b.addEventListener('click', async () => {
+  const f = document.getElementById('form-panier');
+  await fetch("{% url 'panier_maj' %}", { method: 'POST', body: new FormData(f) }).catch(() => {});
+  ouvrirCompte(b.dataset.sauverPuis);
+}));
+</script>
+{% endblock %}

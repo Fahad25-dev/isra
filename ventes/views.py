@@ -3,8 +3,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
-from django.contrib.auth.mixins import LoginRequiredMixin
+from .acces import StaffRequiredMixin, staff_required
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, ProtectedError, Q, Sum
@@ -17,7 +16,7 @@ from django.views.decorators.http import require_POST
 
 from . import forms
 from .models import (ZERO, Approvisionnement, Categorie, Client, Commande, Facture, Fournisseur,
-                     LigneCommande, Paiement, Produit)
+                     LigneCommande, Notification, Paiement, Produit)
 
 MONTANT = ExpressionWrapper(F("quantite") * F("prix_unitaire"),
                             output_field=DecimalField(max_digits=18, decimal_places=2))
@@ -83,7 +82,7 @@ def tendance(serie):
 
 
 # --------------------------------------------------------------------------- tableau de bord
-class DashboardView(LoginRequiredMixin, generic.TemplateView):
+class DashboardView(StaffRequiredMixin, generic.TemplateView):
     template_name = "ventes/dashboard.html"
 
     def get_context_data(self, **kwargs):
@@ -104,7 +103,7 @@ class DashboardView(LoginRequiredMixin, generic.TemplateView):
 
         alertes = [p for p in Produit.avec_stock() if p.stock_calc <= p.seuil_alerte]
         impayes = sum((f.reste_a_payer for f in Facture.objects.exclude(statut=Facture.PAYEE)
-                       .prefetch_related("commande__lignes")), Decimal("0"))
+                       .prefetch_related("commande__lignes", "paiements")), Decimal("0"))
         ctx["kpi"] = {
             "ca_total": somme(lignes), "ca_mois": ca_mois,
             "evol": round(float((ca_mois - ca_prec) / ca_prec * 100), 1) if ca_prec else None,
@@ -156,7 +155,7 @@ class DashboardView(LoginRequiredMixin, generic.TemplateView):
 
 
 # --------------------------------------------------------------------------- CRUD générique
-class CrudMixin(LoginRequiredMixin):
+class CrudMixin(StaffRequiredMixin):
     titre = titre_singulier = url_base = ""
     icone = "bi-list"
 
@@ -266,7 +265,7 @@ class CategorieUpdate(CategorieMixin, CrudUpdate): pass
 class CategorieDelete(CategorieMixin, CrudDelete): pass
 
 
-class CategorieDetail(LoginRequiredMixin, generic.DetailView):
+class CategorieDetail(StaffRequiredMixin, generic.DetailView):
     model = Categorie
     template_name = "ventes/categorie_detail.html"
 
@@ -321,7 +320,7 @@ class ProduitUpdate(ProduitMixin, CrudUpdate): pass
 class ProduitDelete(ProduitMixin, CrudDelete): pass
 
 
-class ProduitDetail(LoginRequiredMixin, generic.DetailView):
+class ProduitDetail(StaffRequiredMixin, generic.DetailView):
     model = Produit
     template_name = "ventes/produit_detail.html"
 
@@ -358,13 +357,13 @@ class ClientUpdate(ClientMixin, CrudUpdate): pass
 class ClientDelete(ClientMixin, CrudDelete): pass
 
 
-class ClientDetail(LoginRequiredMixin, generic.DetailView):
+class ClientDetail(StaffRequiredMixin, generic.DetailView):
     model = Client
     template_name = "ventes/client_detail.html"
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        cmds = list(self.object.commandes.prefetch_related("lignes").select_related("facture"))
+        cmds = list(self.object.commandes.select_related("facture").prefetch_related("lignes", "facture__paiements"))
         ctx["nb_commandes"] = len(cmds)
         ctx["commandes"] = paginer(self.request, cmds, 10)
         ctx["total_achats"] = sum((c.total for c in cmds if c.statut != Commande.ANNULEE), Decimal("0"))
@@ -429,8 +428,8 @@ class PaiementList(PaiementMixin, CrudList):
     recherche = ["facture__numero", "facture__commande__client__nom", "reference"]
     colonnes = [("Date", "date", "date"), ("Facture", "facture", "text"),
                 ("Client", "facture.commande.client", "text"), ("Mode", "mode", "text"),
-                ("Montant", "montant", "money"), ("Référence", "reference", "text")]
-    filtres = [("mode", "mode", Paiement.MODES)]
+                ("Montant", "montant", "money"), ("Statut", "statut", "text"), ("Référence", "reference", "text")]
+    filtres = [("mode", "mode", Paiement.MODES), ("statut", "statut", Paiement.STATUTS)]
     queryset = Paiement.objects.select_related("facture__commande__client")
 
 
@@ -479,7 +478,7 @@ class CommandeList(CommandeMixin, CrudList):
 class CommandeDelete(CommandeMixin, CrudDelete): pass
 
 
-class CommandeFormView(LoginRequiredMixin, generic.View):
+class CommandeFormView(StaffRequiredMixin, generic.View):
     template_name = "ventes/commande_form.html"
 
     def rendu(self, request, form, formset, objet):
@@ -509,7 +508,7 @@ class CommandeFormView(LoginRequiredMixin, generic.View):
         return self.rendu(request, form, formset, objet)
 
 
-class CommandeDetail(LoginRequiredMixin, generic.DetailView):
+class CommandeDetail(StaffRequiredMixin, generic.DetailView):
     model = Commande
     template_name = "ventes/commande_detail.html"
 
@@ -517,19 +516,68 @@ class CommandeDetail(LoginRequiredMixin, generic.DetailView):
         return Commande.objects.select_related("client").prefetch_related("lignes__produit__categorie")
 
 
-@login_required
+MESSAGES_STATUT = {
+    Commande.CONFIRMEE: ("validation", "Votre commande {n} est confirmée",
+                         "Vous pouvez maintenant passer au paiement de {t}."),
+    Commande.EN_LIVRAISON: ("info", "Votre commande {n} est en route", "Elle est en cours de livraison."),
+    Commande.LIVREE: ("validation", "Votre commande {n} a été livrée", "Merci pour votre confiance !"),
+    Commande.ANNULEE: ("refus", "Votre commande {n} a été refusée", "{motif}"),
+    Commande.EN_ATTENTE: ("info", "Votre commande {n} est en attente", "Elle sera traitée rapidement."),
+}
+
+
+def changer_statut(cmd, statut, motif=""):
+    """Change le statut, crée la facture à la validation et prévient le client."""
+    if statut == cmd.statut:
+        return None
+    cmd.statut = statut
+    cmd.save(update_fields=["statut"])
+    facture = getattr(cmd, "facture", None)
+    if statut in (Commande.CONFIRMEE, Commande.EN_LIVRAISON, Commande.LIVREE) and not facture:
+        facture = Facture.objects.create(commande=cmd, date_echeance=date.today() + timedelta(days=30))
+    type_, titre, msg = MESSAGES_STATUT[statut]
+    total = f"{cmd.total:,.0f} GNF".replace(",", " ")
+    Notification.au_client(cmd.client, titre.format(n=cmd.numero),
+                           msg.format(t=total, motif=motif or "Contactez-nous pour plus d'informations."),
+                           reverse("client_commande", args=[cmd.pk]), type_)
+    return facture
+
+
+@staff_required
 @require_POST
 def commande_statut(request, pk):
     cmd = get_object_or_404(Commande, pk=pk)
     statut = request.POST.get("statut")
     if statut in dict(Commande.STATUTS):
-        cmd.statut = statut
-        cmd.save(update_fields=["statut"])
-        messages.success(request, f"Statut mis à jour : {cmd.get_statut_display()}.")
+        changer_statut(cmd, statut, request.POST.get("motif", "").strip())
+        messages.success(request, f"Statut mis à jour : {cmd.get_statut_display()}."
+                         + (" Le client a été notifié." if cmd.client.user_id else ""))
     return redirect(cmd)
 
 
-@login_required
+@staff_required
+@require_POST
+def commande_valider(request, pk):
+    cmd = get_object_or_404(Commande, pk=pk)
+    if cmd.statut != Commande.EN_ATTENTE:
+        messages.error(request, "Seule une commande en attente peut être validée.")
+        return redirect(cmd)
+    changer_statut(cmd, Commande.CONFIRMEE)
+    messages.success(request, f"Commande {cmd.numero} validée, facture {cmd.facture.numero} créée."
+                     + (" Le client a été notifié et peut payer." if cmd.client.user_id else ""))
+    return redirect(cmd)
+
+
+@staff_required
+@require_POST
+def commande_refuser(request, pk):
+    cmd = get_object_or_404(Commande, pk=pk)
+    changer_statut(cmd, Commande.ANNULEE, request.POST.get("motif", "").strip())
+    messages.success(request, f"Commande {cmd.numero} refusée." + (" Le client a été notifié." if cmd.client.user_id else ""))
+    return redirect(cmd)
+
+
+@staff_required
 @require_POST
 def commande_facturer(request, pk):
     cmd = get_object_or_404(Commande, pk=pk)
@@ -541,6 +589,29 @@ def commande_facturer(request, pk):
     f = Facture.objects.create(commande=cmd, date_echeance=date.today() + timedelta(days=30))
     messages.success(request, f"Facture {f.numero} générée.")
     return redirect(f)
+
+
+@staff_required
+@require_POST
+def paiement_verifier(request, pk):
+    """Confirme ou rejette un paiement déclaré par un client."""
+    p = get_object_or_404(Paiement.objects.select_related("facture__commande__client"), pk=pk)
+    cmd = p.facture.commande
+    if request.POST.get("decision") == "confirmer":
+        p.statut = Paiement.CONFIRME
+        p.save()
+        Notification.au_client(cmd.client, f"Paiement confirmé – {cmd.numero}",
+                               f"Nous avons bien reçu {p.montant:,.0f} GNF. Merci !".replace(",", " "),
+                               reverse("client_commande", args=[cmd.pk]), "validation")
+        messages.success(request, "Paiement confirmé, le client a été notifié.")
+    else:
+        p.statut = Paiement.REJETE
+        p.save()
+        Notification.au_client(cmd.client, f"Paiement non reçu – {cmd.numero}",
+                               "Nous n'avons pas trouvé votre paiement. Vérifiez la référence et réessayez.",
+                               reverse("client_commande", args=[cmd.pk]), "refus")
+        messages.success(request, "Paiement rejeté, le client a été notifié.")
+    return redirect(p.facture)
 
 
 # ---- Factures
@@ -573,7 +644,7 @@ class FactureUpdate(FactureMixin, CrudUpdate):
 class FactureDelete(FactureMixin, CrudDelete): pass
 
 
-class FactureDetail(LoginRequiredMixin, generic.DetailView):
+class FactureDetail(StaffRequiredMixin, generic.DetailView):
     model = Facture
     template_name = "ventes/facture_detail.html"
 
@@ -583,7 +654,7 @@ class FactureDetail(LoginRequiredMixin, generic.DetailView):
 
 
 # --------------------------------------------------------------------------- stock
-class StockView(LoginRequiredMixin, generic.TemplateView):
+class StockView(StaffRequiredMixin, generic.TemplateView):
     template_name = "ventes/stock.html"
 
     def get_context_data(self, **kwargs):
@@ -607,7 +678,7 @@ class StockView(LoginRequiredMixin, generic.TemplateView):
 
 
 # --------------------------------------------------------------------------- rapports
-class RapportView(LoginRequiredMixin, generic.TemplateView):
+class RapportView(StaffRequiredMixin, generic.TemplateView):
     template_name = "ventes/rapports.html"
 
     def donnees(self):
@@ -655,28 +726,4 @@ class RapportView(LoginRequiredMixin, generic.TemplateView):
                    chart_data={"labels": [r["produit__categorie__nom"] for r in par_cat],
                                "data": [float(r["ca"]) for r in par_cat],
                                "couleurs": [r["produit__categorie__couleur"] for r in par_cat]})
-        return ctx
-
-
-# --------------------------------------------------------------------------- boutique publique
-class BoutiqueView(generic.TemplateView):
-    template_name = "ventes/boutique.html"
-
-    def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        cat = self.request.GET.get("categorie", "")
-        q = self.request.GET.get("q", "").strip()
-        produits = Produit.avec_stock().filter(actif=True)
-        if q:
-            produits = produits.filter(Q(nom__icontains=q) | Q(description__icontains=q))
-        produits = list(produits)
-        categories = Categorie.objects.annotate(n=Count("produits", filter=Q(produits__actif=True)))
-        groupes = []
-        for c in categories:
-            if cat and str(c.pk) != cat:
-                continue
-            items = [p for p in produits if p.categorie_id == c.pk]
-            if items:
-                groupes.append((c, items))
-        ctx.update(categories=categories, groupes=groupes, categorie_active=cat, q=q)
         return ctx
