@@ -19,7 +19,7 @@
     <nav class="liens d-none d-md-flex">
       <a href="{% url 'boutique' %}" class="{% if url == 'boutique' %}active{% endif %}"><i class="bi bi-shop"></i> Boutique</a>
       {% if user.is_authenticated and user.client %}
-        <a href="{% url 'espace_client' %}" class="{% if url == 'espace_client' %}active{% endif %}"><i class="bi bi-person"></i> Mon espace</a>
+        <a href="{% url 'mon_profil' %}" class="{% if url == 'mon_profil' %}active{% endif %}"><i class="bi bi-person"></i> Profil</a>
         <a href="{% url 'mes_commandes' %}" class="{% if url == 'mes_commandes' or url == 'client_commande' or url == 'client_payer' %}active{% endif %}"><i class="bi bi-bag-check"></i> Mes commandes</a>
         <a href="{% url 'mes_abonnements' %}" class="{% if url == 'mes_abonnements' %}active{% endif %}"><i class="bi bi-arrow-repeat"></i> Abonnements</a>
       {% endif %}
@@ -40,7 +40,7 @@
           </div>
           <div class="dropdown-menu dropdown-menu-end">
             {% if user.client %}
-            <a class="dropdown-item" href="{% url 'espace_client' %}"><i class="bi bi-person"></i> Mon espace</a>
+            <a class="dropdown-item" href="{% url 'mon_profil' %}"><i class="bi bi-person"></i> Profil</a>
             <a class="dropdown-item" href="{% url 'mes_commandes' %}"><i class="bi bi-bag-check"></i> Mes commandes</a>
             <a class="dropdown-item" href="{% url 'mes_abonnements' %}"><i class="bi bi-arrow-repeat"></i> Mes abonnements</a>
             <a class="dropdown-item" href="{% url 'notifications' %}"><i class="bi bi-bell"></i> Notifications</a>

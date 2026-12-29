@@ -16,7 +16,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import livraison
-from .forms import InscriptionForm, PaiementClientForm
+from .forms import InscriptionForm, PaiementClientForm, ProfilForm
 from .models import (Abonnement, Categorie, Client, Commande, Facture, LigneCommande, Notification, Paiement,
                      Produit, promotions_actives)
 from .views import paginer
@@ -310,7 +310,7 @@ def connexion_client(request):
     if user.is_staff and not client_de(user):
         url = reverse("dashboard")
     else:
-        url = _suivant(request, "panier" if panier else "espace_client")
+        url = _suivant(request, "panier" if panier else "mon_profil")
     nom = (client_de(user).nom if client_de(user) else "") or user.first_name or user.username
     return JsonResponse({"ok": True, "redirect": url, "message": f"Bonjour {nom} !"})
 
@@ -318,7 +318,7 @@ def connexion_client(request):
 def inscription(request):
     """Création de compte depuis le site : toujours un compte CLIENT (jamais d'accès à la gestion)."""
     if request.user.is_authenticated and not _est_ajax(request):
-        return redirect("espace_client")
+        return redirect("mon_profil")
     form = InscriptionForm(request.POST or None)
     if request.method == "POST" and _est_ajax(request) and not form.is_valid():
         return JsonResponse({"ok": False, "erreurs": {k: [str(e) for e in v] for k, v in form.errors.items()}}, status=400)
@@ -345,31 +345,42 @@ def inscription(request):
 
 
 @login_required
-def espace_client(request):
-    if request.user.is_staff and not client_de(request.user):
-        return redirect("dashboard")
+def mon_profil(request):
+    """Le client met à jour ses informations. Le mot de passe se change par email (voir mot_de_passe.py)."""
     client = client_de(request.user)
     if not client:
+        if request.user.is_staff:
+            return redirect("dashboard")
         messages.error(request, "Aucun profil client n'est associé à ce compte.")
         return redirect("boutique")
     from .abonnements import generer_sans_bloquer
     generer_sans_bloquer()
-    cmds = client.commandes.select_related("facture").prefetch_related("lignes", "facture__paiements")
-    return render(request, "client/espace.html", {
-        "nb_abonnements": client.abonnements.filter(statut=Abonnement.ACTIF).count(),
-        "client": client, "dernieres": cmds[:5],
-        "nb_total": cmds.count(),
-        "nb_payees": cmds.filter(facture__statut=Facture.PAYEE).count(),
-        "a_payer": [c for c in cmds.filter(statut__in=[Commande.CONFIRMEE, Commande.EN_PREPARATION, Commande.EN_LIVRAISON, Commande.LIVREE])
-                    if hasattr(c, "facture") and c.facture.statut != Facture.PAYEE][:5],
-    })
+    user = request.user
+    form = ProfilForm(request.POST or None, user=user, initial={
+        "nom": client.nom, "type_client": client.type_client, "telephone": client.telephone,
+        "email": user.email or client.email, "ville": client.ville, "adresse": client.adresse})
+
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        with transaction.atomic():
+            # L'identifiant suit l'email, sauf identifiant historique sans « @ »
+            if "@" in user.username:
+                user.username = d["email"]
+            user.email, user.first_name, user.last_name = d["email"], d["nom"], ""
+            user.save(update_fields=["username", "email", "first_name", "last_name"])
+            for champ in ("nom", "type_client", "telephone", "email", "ville", "adresse"):
+                setattr(client, champ, d[champ])
+            client.save()
+        messages.success(request, "Vos informations ont été mises à jour.")
+        return redirect("mon_profil")
+    return render(request, "client/profil.html", {"form": form})
 
 
 @login_required
 def mes_commandes(request):
     client = client_de(request.user)
     if not client:
-        return redirect("espace_client")
+        return redirect("mon_profil")
     cmds = client.commandes.select_related("facture").prefetch_related("lignes", "facture__paiements")
     statut = request.GET.get("statut", "")
     if statut:

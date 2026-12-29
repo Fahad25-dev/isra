@@ -1,4 +1,6 @@
 from django import forms
+from django.core.validators import MaxLengthValidator
+from django.db.models import Q
 from django.forms import inlineformset_factory
 
 from .models import (Approvisionnement, Categorie, Client, Commande, Facture, Fournisseur,
@@ -158,6 +160,37 @@ class InscriptionForm(forms.Form):
                 validate_password(data["mot_de_passe"])
             except forms.ValidationError as e:
                 self.add_error("mot_de_passe", e)
+        return data
+
+
+class ProfilForm(InscriptionForm):
+    """Page « Profil » : les informations de l'inscription, sans le mot de passe (formulaire à part)."""
+    mot_de_passe = None
+    confirmation = None
+    mot_de_passe_actuel = forms.CharField(
+        label="Mot de passe actuel", required=False, strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+        help_text="Demandé seulement si vous changez votre email, car il sert à vous connecter.")
+
+    def __init__(self, *args, user, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+        self.fields["email"].max_length = 150      # l'email sert d'identifiant (150 caractères au plus)
+        self.fields["email"].validators.append(MaxLengthValidator(150))
+
+    def clean_email(self):
+        from django.contrib.auth import get_user_model
+        email = self.cleaned_data["email"].lower()
+        if get_user_model().objects.filter(Q(email__iexact=email) | Q(username__iexact=email)) \
+                .exclude(pk=self.user.pk).exists():
+            raise forms.ValidationError("Un compte existe déjà avec cet email.")
+        return email
+
+    def clean(self):
+        data = super().clean()
+        email = data.get("email")
+        if email and email != self.user.email.lower() and not self.user.check_password(data.get("mot_de_passe_actuel")):
+            self.add_error("mot_de_passe_actuel", "Saisissez votre mot de passe actuel pour changer l'email.")
         return data
 
 

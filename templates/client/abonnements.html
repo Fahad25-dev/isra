@@ -36,11 +36,12 @@
       <form method="post" action="{% url 'abonnement_action' a.pk 'reprendre' %}">{% csrf_token %}<button class="btn btn-sm btn-success"><i class="bi bi-play-circle"></i> Reprendre</button></form>
     {% endif %}
     <button class="btn btn-sm btn-outline-success" type="button" data-bs-toggle="collapse" data-bs-target="#modif-{{ a.pk }}"><i class="bi bi-pencil"></i> Modifier</button>
+    {% if produits %}<button class="btn btn-sm btn-outline-success" type="button" data-bs-toggle="modal" data-bs-target="#modal-produits" data-form="form-abo-{{ a.pk }}"><i class="bi bi-plus-lg"></i> Ajouter des produits</button>{% endif %}
     <form method="post" action="{% url 'abonnement_action' a.pk 'resilier' %}" onsubmit="return confirm('Résilier cet abonnement ? Les commandes déjà créées restent valables.')">{% csrf_token %}<button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-circle"></i> Résilier</button></form>
   </div>
 
   <div class="collapse" id="modif-{{ a.pk }}">
-    <form method="post" action="{% url 'abonnement_modifier' a.pk %}" class="bloc-abonnement mt-3 form-abonnement">{% csrf_token %}
+    <form method="post" id="form-abo-{{ a.pk }}" data-rythme="{{ a.libelle_rythme }}" action="{% url 'abonnement_modifier' a.pk %}" class="bloc-abonnement mt-3 form-abonnement">{% csrf_token %}
       <div class="row g-2">
         <div class="col-md-4"><label class="form-label small mb-1">Fréquence</label>
           <select name="frequence" class="form-select form-select-sm sel-frequence">{% for k, l in frequences %}<option value="{{ k }}" {% if a.frequence == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
@@ -56,12 +57,14 @@
       </div>
       <div class="small fw-semibold mt-3 mb-1">Quantités</div>
       {% for l in a.lignes.all %}
-      <div class="d-flex align-items-center gap-2 mb-1 small">
+      <div class="d-flex align-items-center gap-2 mb-1 small" data-produit="{{ l.produit_id }}">
         <span class="flex-grow-1">{{ l.produit.emoji }} {{ l.produit.nom }} <span class="text-muted">(min. {{ l.produit.quantite_min|qty }} {{ l.produit.unite }})</span></span>
         <input type="number" name="q_{{ l.pk }}" value="{{ l.quantite|qty }}" step="any" min="0" class="form-control form-control-sm" style="width:100px">
         <div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="retirer_{{ l.pk }}" id="r{{ l.pk }}"><label class="form-check-label" for="r{{ l.pk }}">Retirer</label></div>
       </div>
       {% endfor %}
+      {% if produits %}<button type="button" class="btn btn-sm btn-outline-success mt-2 mb-1" data-bs-toggle="modal" data-bs-target="#modal-produits" data-form="form-abo-{{ a.pk }}"><i class="bi bi-plus-lg"></i> Ajouter des produits</button>{% endif %}
+      <div class="small text-muted mt-1">Les changements s'appliquent aux prochaines commandes, pas à celles déjà créées.</div>
       <button class="btn btn-sm btn-success mt-2"><i class="bi bi-check-lg"></i> Enregistrer</button>
     </form>
   </div>
@@ -80,6 +83,44 @@
 </div></div>
 {% endfor %}
 {% if nb_resilies %}<p class="small text-muted">{{ nb_resilies }} abonnement(s) résilié(s).</p>{% endif %}
+
+{% if abonnements and produits %}
+{# Fenêtre commune à tous les abonnements : ses champs sont rattachés au formulaire de celui choisi (voir le script). #}
+<div class="modal fade" id="modal-produits" tabindex="-1" aria-labelledby="titre-produits" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div><h5 class="modal-title fw-bold" id="titre-produits"><i class="bi bi-basket2 text-vert"></i> Ajouter des produits</h5>
+          <div class="small text-muted">Abonnement « <span id="produits-rythme"></span> » : cochez les produits et indiquez les quantités.</div></div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <div class="modal-body">
+        <input type="search" class="form-control form-control-sm mb-3" id="filtre-produits" placeholder="Rechercher un produit ou une catégorie…" aria-label="Rechercher un produit">
+        <div class="liste-choix-produits">
+          {% for p in produits %}
+          <div class="choix-produit" data-pid="{{ p.pk }}" data-nom="{{ p.nom|lower }} {{ p.categorie.nom|lower }}">
+            <label class="d-flex align-items-center gap-2 flex-grow-1" style="min-width:0;cursor:pointer">
+              <input type="checkbox">
+              <span class="vignette-mini">{% if p.image %}<img src="{{ p.image.url }}" alt="" loading="lazy">{% else %}{{ p.emoji }}{% endif %}</span>
+              <span class="lh-sm" style="min-width:0"><span class="fw-semibold d-block">{{ p.nom }}</span>
+                <span class="small text-muted">{{ p.prix_vente|money }} / {{ p.unite }} · min. {{ p.quantite_min|qty }}</span>
+                {% if p.stock_calc < p.quantite_min %}<span class="small text-danger d-block">En rupture actuellement</span>{% endif %}</span>
+            </label>
+            <input type="number" name="ajout_{{ p.pk }}" value="{{ p.quantite_min|stringformat:'s' }}" min="{{ p.quantite_min|stringformat:'s' }}" step="any" required disabled class="form-control form-control-sm d-none" style="width:85px;height:34px" aria-label="Quantité de {{ p.nom }} ({{ p.unite }})">
+          </div>
+          {% endfor %}
+        </div>
+        <p class="text-center text-muted py-4 mb-0 d-none" id="produits-vide">Aucun produit à ajouter.</p>
+      </div>
+      <div class="modal-footer">
+        <span class="me-auto small text-muted" aria-live="polite"><b id="nb-produits">0</b> produit(s) sélectionné(s)</span>
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Annuler</button>
+        <button type="submit" class="btn btn-success" id="valider-produits" disabled><i class="bi bi-check-lg"></i> Ajouter à l'abonnement</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
@@ -89,5 +130,52 @@ document.querySelectorAll('.form-abonnement').forEach(f => {
   const maj = () => { f.querySelector('.champ-hebdo').classList.toggle('d-none', s.value !== 'hebdo'); f.querySelector('.champ-mensuel').classList.toggle('d-none', s.value !== 'mensuel'); };
   s.addEventListener('change', maj); maj();
 });
+
+// Fenêtre « Ajouter des produits » : les champs ajout_<id> cochés partent avec le formulaire de l'abonnement choisi
+(() => {
+  const m = document.getElementById('modal-produits');
+  if (!m) return;
+  const lignes = [...m.querySelectorAll('.choix-produit')], filtre = document.getElementById('filtre-produits');
+  const valider = document.getElementById('valider-produits');
+  const boite = l => l.querySelector('input[type=checkbox]'), quantite = l => l.querySelector('input[type=number]');
+  let deja = new Set();
+  const maj = () => {
+    lignes.forEach(l => {
+      const coche = boite(l).checked;
+      l.classList.toggle('coche', coche);
+      quantite(l).disabled = !coche;
+      quantite(l).classList.toggle('d-none', !coche);
+    });
+    const n = lignes.filter(l => boite(l).checked).length;
+    document.getElementById('nb-produits').textContent = n;
+    valider.disabled = !n;
+  };
+  const filtrer = () => {
+    const q = filtre.value.trim().toLowerCase();
+    let visibles = 0;
+    lignes.forEach(l => {
+      // un produit coché reste visible : sa quantité doit pouvoir être corrigée
+      const ok = !deja.has(l.dataset.pid) && (boite(l).checked || l.dataset.nom.includes(q));
+      l.classList.toggle('d-none', !ok);
+      visibles += ok;
+    });
+    document.getElementById('produits-vide').classList.toggle('d-none', visibles > 0);
+  };
+  const vider = () => {
+    lignes.forEach(l => { boite(l).checked = false; quantite(l).value = quantite(l).defaultValue; });
+    filtre.value = '';
+    maj();
+  };
+  m.addEventListener('show.bs.modal', e => {
+    const f = document.getElementById(e.relatedTarget.dataset.form);
+    deja = new Set([...f.querySelectorAll('[data-produit]')].map(x => x.dataset.produit));
+    document.getElementById('produits-rythme').textContent = f.dataset.rythme;
+    [valider, ...lignes.map(quantite)].forEach(x => x.setAttribute('form', f.id));
+    vider(); filtrer();
+  });
+  m.addEventListener('hidden.bs.modal', vider);      // annulé : rien ne doit partir avec « Enregistrer »
+  lignes.forEach(l => boite(l).addEventListener('change', () => { maj(); if (boite(l).checked) quantite(l).select(); }));
+  filtre.addEventListener('input', filtrer);
+})();
 </script>
 {% endblock %}

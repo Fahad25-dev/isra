@@ -1,7 +1,7 @@
 """Abonnements : un panier livré automatiquement chaque semaine ou chaque mois.
 
 Chaque commande est créée DELAI_GENERATION jours avant la date de livraison
-(par `generer_commandes_abonnements`, appelée à l'ouverture du tableau de bord et de l'espace client,
+(par `generer_commandes_abonnements`, appelée à l'ouverture du tableau de bord, du profil client et des abonnements,
 et par la commande `python3 manage.py generer_abonnements` à planifier chaque jour).
 """
 from datetime import timedelta
@@ -166,6 +166,7 @@ def mes_abonnements(request):
     return render(request, "client/abonnements.html", {
         "abonnements": abos, "nb_resilies": anciens, "frequences": Abonnement.FREQUENCES, "jours": Abonnement.JOURS,
         "jours_mois": range(1, 29), "creneaux": livraison.CRENEAUX, "communes": livraison.COMMUNES,
+        "produits": Produit.avec_stock().filter(actif=True).order_by("categorie__nom", "nom"),
     })
 
 
@@ -203,14 +204,46 @@ def abonnement_action(request, pk, action):
     return redirect("mes_abonnements")
 
 
+def _ajouter_produits(ab, donnees):
+    """Ajoute à l'abonnement les produits des champs ajout_<id>. Retourne les erreurs."""
+    from .client_views import _dec, verifier_quantite
+    ajouts = {}
+    for champ, valeur in donnees.items():
+        pid = champ.removeprefix("ajout_")
+        if pid != champ and pid.isdecimal() and len(pid) < 10:
+            ajouts[int(pid)] = valeur
+    if not ajouts:
+        return []
+    erreurs = []
+    deja = set(ab.lignes.values_list("produit_id", flat=True))
+    # Sans contrôle du stock, comme à la création : il est vérifié à chaque livraison.
+    produits = Produit.objects.filter(pk__in=ajouts, actif=True)
+    for p in produits:
+        q = _dec(ajouts[p.pk])
+        if q is not None and (not q.is_finite() or q >= 10 ** 12):
+            q = None
+        erreur = "déjà dans l'abonnement." if p.pk in deja else verifier_quantite(p, q)
+        if erreur:
+            erreurs.append(f"{p.nom} : {erreur}")
+        else:
+            LigneAbonnement.objects.create(abonnement=ab, produit=p, quantite=q)
+    if len(produits) < len(ajouts):
+        erreurs.append("Un produit choisi n'est plus disponible : il n'a pas été ajouté.")
+    return erreurs
+
+
 @login_required
 @require_POST
 def abonnement_modifier(request, pk):
-    """Modifie le rythme, le créneau, l'adresse et les quantités d'un abonnement."""
+    """Modifie le rythme, le créneau, l'adresse, les quantités et les produits d'un abonnement.
+
+    Les produits ajoutés arrivent dans les champs ajout_<id du produit> (valeur : la quantité).
+    """
     ab = _abonnement_du_client(request, pk)
     if not ab or ab.statut == Abonnement.RESILIE:
         return redirect("mes_abonnements")
     P = request.POST
+    ancien_rythme = (ab.frequence, ab.jour_semaine, ab.jour_mois)
     if P.get("frequence") in dict(Abonnement.FREQUENCES):
         ab.frequence = P["frequence"]
     try:
@@ -224,8 +257,10 @@ def abonnement_modifier(request, pk):
         ab.commune = P["commune"]
     if P.get("adresse", "").strip():
         ab.adresse = P["adresse"].strip()[:255]
-    # La date suivante suit le nouveau rythme
-    ab.prochaine_livraison = ab.date_suivante(timezone.localdate())
+    # La date ne change que si le rythme change : sinon on recréerait une commande déjà générée
+    # ou on annulerait une livraison sautée.
+    if (ab.frequence, ab.jour_semaine, ab.jour_mois) != ancien_rythme:
+        ab.prochaine_livraison = ab.date_suivante(timezone.localdate())
     erreurs = []
     for l in ab.lignes.select_related("produit"):
         v = P.get(f"q_{l.pk}")
@@ -242,6 +277,7 @@ def abonnement_modifier(request, pk):
         else:
             l.quantite = q
             l.save(update_fields=["quantite"])
+    erreurs += _ajouter_produits(ab, P)
     if not ab.lignes.exists():
         ab.statut = Abonnement.RESILIE
         messages.info(request, "Plus aucun produit : l'abonnement a été résilié.")

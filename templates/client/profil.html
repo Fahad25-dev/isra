@@ -1,0 +1,35 @@
+{% extends "client/base_client.html" %}
+{% block title %}Profil{% endblock %}
+{% block content %}
+<h3 class="page-titre mb-4"><i class="bi bi-person-gear"></i> Profil</h3>
+<div class="row g-4">
+  <div class="col-lg-7"><div class="card"><div class="card-header"><i class="bi bi-person"></i> Mes informations</div><div class="card-body">
+    <form method="post">{% csrf_token %}
+      <div class="row g-3">
+      {% for f in form %}
+        <div class="{% if f.name == 'adresse' or f.name == 'nom' or f.name == 'mot_de_passe_actuel' %}col-12{% else %}col-md-6{% endif %}">
+          <label class="form-label" for="{{ f.id_for_label }}">{{ f.label }}{% if f.field.required %} *{% endif %}</label>{{ f }}
+          {% for e in f.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
+          {% if f.help_text %}<div class="form-text">{{ f.help_text }}</div>{% endif %}
+        </div>
+      {% endfor %}
+      </div>
+      <div class="small text-muted mt-3">L'adresse de vos abonnements en cours se modifie dans <a href="{% url 'mes_abonnements' %}">Mes abonnements</a>.</div>
+      <button class="btn btn-success mt-3"><i class="bi bi-check-lg"></i> Enregistrer</button>
+    </form>
+  </div></div></div>
+  <div class="col-lg-5"><div class="card"><div class="card-header"><i class="bi bi-lock"></i> Changer mon mot de passe</div><div class="card-body">
+    <p class="mb-2">Pour votre sécurité, le mot de passe se change par email :</p>
+    <ol class="small text-muted ps-3">
+      <li>Cliquez sur le bouton : un lien est envoyé à <b>{{ user.email|default:"votre email" }}</b>.</li>
+      <li>Ouvrez l'email et cliquez sur le lien (valable 1 heure).</li>
+      <li>Choisissez votre nouveau mot de passe.</li>
+    </ol>
+    {% if user.email %}
+    <form method="post" action="{% url 'mot_de_passe_lien' %}" onsubmit="this.querySelector('button').disabled = true">{% csrf_token %}
+      <button class="btn btn-outline-success"><i class="bi bi-envelope"></i> Recevoir le lien par email</button>
+    </form>
+    {% else %}<div class="small text-danger">Enregistrez d'abord votre email dans « Mes informations ».</div>{% endif %}
+  </div></div></div>
+</div>
+{% endblock %}

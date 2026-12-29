@@ -45,7 +45,7 @@ def admin_requis(vue):
             return redirect_to_login(request.get_full_path())
         if not request.user.is_superuser:
             messages.error(request, "La gestion des utilisateurs est réservée aux administrateurs.")
-            return redirect("dashboard" if request.user.is_staff else "espace_client")
+            return redirect("dashboard" if request.user.is_staff else "mon_profil")
         return vue(request, *args, **kwargs)
     wrapper.__name__ = vue.__name__
     return wrapper

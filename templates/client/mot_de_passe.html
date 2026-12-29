@@ -1,0 +1,28 @@
+{% extends "client/base_client.html" %}
+{% block title %}Nouveau mot de passe{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-md-8 col-lg-6 col-xl-5"><div class="card"><div class="card-body p-4">
+{% if validlink %}
+  <h4 class="fw-bold mb-3"><i class="bi bi-lock text-vert"></i> Nouveau mot de passe</h4>
+  <ol class="small text-muted ps-3">
+    <li>Choisissez un mot de passe d'au moins 8 caractères, pas uniquement des chiffres.</li>
+    <li>Saisissez-le une deuxième fois pour le confirmer.</li>
+    <li>Enregistrez : l'ancien mot de passe ne marchera plus.</li>
+  </ol>
+  <form method="post">{% csrf_token %}
+    {% for f in form %}
+    <div class="mb-3"><label class="form-label" for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}
+      {% for e in f.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}</div>
+    {% endfor %}
+    <button class="btn btn-success w-100"><i class="bi bi-check-lg"></i> Enregistrer le nouveau mot de passe</button>
+  </form>
+{% else %}
+  <div class="text-center py-3">
+    <i class="bi bi-link-45deg fs-1 text-muted"></i>
+    <h4 class="fw-bold">Ce lien n'est plus valable</h4>
+    <p class="text-muted">Il a déjà servi, il a expiré, ou vous vous êtes reconnecté depuis. Demandez un nouveau lien depuis votre profil.</p>
+    <a href="{% url 'mon_profil' %}" class="btn btn-success">Aller à mon profil</a>
+  </div>
+{% endif %}
+</div></div></div></div>
+{% endblock %}

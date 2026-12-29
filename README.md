@@ -25,7 +25,7 @@ Créés par `seed_demo` — **à changer avant toute mise en ligne** :
 ## Site client et commandes en ligne
 - **Boutique** (`/boutique/`) : produits par catégorie, quantité choisie (jamais sous la *quantité minimum*
   définie sur chaque produit, ni au-delà du stock), panier.
-- **Inscription** (`/inscription/`) puis **Mon espace** (`/mon-compte/`) : chaque client ne voit que ses commandes.
+- **Inscription** (`/inscription/`) puis **Profil** (`/mon-compte/profil/`) : chaque client ne voit que ses commandes.
 - **Commande** : confirmée **automatiquement** (pas d'étape de validation) ; la facture et le reçu sont créés
   aussitôt et le client peut payer tout de suite. Les administrateurs sont notifiés.
 - Le client peut annuler tant qu'aucun paiement n'est envoyé et que la livraison n'a pas commencé.
@@ -59,9 +59,9 @@ Créés par `seed_demo` — **à changer avant toute mise en ligne** :
 
 - Au panier, « Recevoir ce panier régulièrement » propose une livraison **chaque semaine** (jour au choix) ou **chaque mois** (jour 1 à 28).
 - Chaque commande est créée **2 jours avant la livraison**, au prix du moment, promotions comprises. Le client et l'admin sont notifiés.
-- **Côté client** (« Mes abonnements ») : modifier le rythme, le créneau, l'adresse ou les quantités ; sauter une livraison ; mettre en pause ; résilier.
+- **Côté client** (« Mes abonnements ») : modifier le rythme, le créneau, l'adresse ou les quantités ; ajouter des produits (fenêtre de sélection) ou en retirer ; sauter une livraison ; mettre en pause ; résilier.
 - **Côté admin** (Ventes → Abonnements) : liste, filtres, pause, reprise, résiliation, et un bouton « Générer les commandes à venir ».
-- La création des commandes est lancée à chaque ouverture du tableau de bord, de l'espace client et des pages d'abonnements. En production, planifiez-la aussi chaque jour :
+- La création des commandes est lancée à chaque ouverture du tableau de bord, du profil client et des pages d'abonnements. En production, planifiez-la aussi chaque jour :
 
   ```bash
   python3 manage.py generer_abonnements
@@ -77,6 +77,12 @@ Menu **Catalogue → Promotions** :
 - Pour suspendre une promotion sans la supprimer, décochez « Active ».
 - Le bouton **« Masquer du bandeau »** de la liste des promotions sert à cocher un ou plusieurs produits qui ne s'afficheront pas dans le bandeau du site. Leur remise reste appliquée au panier.
 - Sur le site, le bouton **« Voir tout »** du bandeau affiche tous les produits en promotion d'un coup, en grille. « Faire défiler » revient au défilement, et le navigateur retient le choix.
+
+## Profil (client)
+
+Le menu **« Profil »** (`/mon-compte/profil/`) permet au client de changer à tout moment son nom, son type, son téléphone, son email, sa ville et son adresse. Changer l'email (identifiant de connexion) demande le mot de passe actuel. L'adresse des abonnements en cours se modifie dans « Mes abonnements ».
+
+**Mot de passe** : le bouton « Recevoir le lien par email » envoie un lien valable 1 heure, utilisable une seule fois. L'envoi passe par Gmail : copiez `.env.example` en `.env`, puis renseignez `EMAIL_HOST_USER` et `EMAIL_HOST_PASSWORD` (un *mot de passe d'application* Google). Le fichier `.env` n'est jamais envoyé sur Git. Pour voir les emails dans le terminal sans les envoyer : `EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend`.
 
 ## Utilisateurs et rôles
 Menu **Administration → Utilisateurs** (`/utilisateurs/`), visible uniquement des administrateurs :

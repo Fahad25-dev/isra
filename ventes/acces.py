@@ -9,7 +9,7 @@ from django.shortcuts import redirect
 def _refuser(request):
     if not request.user.is_authenticated:
         return redirect_to_login(request.get_full_path())
-    return redirect("espace_client")          # un client connecté va vers son espace
+    return redirect("mon_profil")             # un client connecté va vers son profil
 
 
 class StaffRequiredMixin(AccessMixin):

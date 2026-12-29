@@ -16,6 +16,13 @@ from pathlib import Path
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Réglages secrets lus dans le fichier .env (voir .env.example) ; les variables d'environnement priment.
+if (BASE_DIR / '.env').exists():
+    for _ligne in (BASE_DIR / '.env').read_text(encoding='utf-8').splitlines():
+        _cle, _egal, _valeur = _ligne.partition('=')
+        if _egal and not _cle.lstrip().startswith('#'):
+            os.environ.setdefault(_cle.strip(), _valeur.strip().strip('"\''))
+
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
@@ -141,6 +148,17 @@ LOGOUT_REDIRECT_URL = 'boutique'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 AUTHENTICATION_BACKENDS = ['ventes.backends.EmailOuUsernameBackend']
+
+# Emails (lien de changement de mot de passe), envoyés avec Gmail
+EMAIL_BACKEND = os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend')
+EMAIL_HOST = 'smtp.gmail.com'
+EMAIL_PORT = 587
+EMAIL_USE_TLS = True
+EMAIL_TIMEOUT = 15
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '').replace(' ', '')   # Google l'affiche avec des espaces
+DEFAULT_FROM_EMAIL = f'Azirate <{EMAIL_HOST_USER}>' if EMAIL_HOST_USER else 'webmaster@localhost'
+PASSWORD_RESET_TIMEOUT = 60 * 60          # durée de validité du lien : 1 heure
 
 # Instructions affichées au client sur la page de paiement (à compléter avec vos vrais numéros).
 AZIRATE_PAIEMENT = {

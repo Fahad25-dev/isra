@@ -1,7 +1,9 @@
 from django.urls import path
+from django.views.generic import RedirectView
 
 from . import abonnements as ab
 from . import client_views as c
+from . import mot_de_passe as mdp
 from . import utilisateurs as u
 from . import views as v
 
@@ -29,7 +31,10 @@ urlpatterns = [
     path("panier/commander/", c.commander, name="commander"),
     path("inscription/", c.inscription, name="inscription"),
     path("compte/connexion/", c.connexion_client, name="connexion_client"),
-    path("mon-compte/", c.espace_client, name="espace_client"),
+    path("mon-compte/", RedirectView.as_view(pattern_name="mon_profil")),       # ancienne page « Mon espace »
+    path("mon-compte/profil/", c.mon_profil, name="mon_profil"),
+    path("mon-compte/mot-de-passe/lien/", mdp.envoyer_lien, name="mot_de_passe_lien"),
+    path("mot-de-passe/<uidb64>/<token>/", mdp.NouveauMotDePasse.as_view(), name="mot_de_passe_nouveau"),
     path("mon-compte/commandes/", c.mes_commandes, name="mes_commandes"),
     path("mon-compte/commandes/<int:pk>/", c.client_commande, name="client_commande"),
     path("mon-compte/commandes/<int:pk>/annuler/", c.client_annuler, name="client_annuler"),
