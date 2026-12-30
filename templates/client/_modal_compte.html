@@ -1,36 +1,30 @@
-{% load static %}{% if not user.is_authenticated %}
+{% if not user.is_authenticated %}
 <div class="modal fade" id="modal-compte" tabindex="-1" aria-labelledby="modal-compte-titre" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-compte">
     <div class="modal-content">
-      <div class="modal-header border-0 pb-0">
-        <div class="d-flex align-items-center gap-2"><img src="{% static 'img/icone.png' %}" alt="" class="logo-modal">
-          <h5 class="modal-title fw-bold" id="modal-compte-titre">Bienvenue sur Azirate</h5></div>
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold" id="modal-compte-titre">Se connecter</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
       </div>
       <div class="modal-body pt-3">
-        <div class="onglets-compte mb-4" role="tablist">
-          <button type="button" class="active" data-onglet="connexion" role="tab">Se connecter</button>
-          <button type="button" data-onglet="inscription" role="tab">Créer un compte</button>
-        </div>
-
         <!-- Connexion -->
-        <form method="post" action="{% url 'connexion_client' %}" class="volet" data-volet="connexion" novalidate>{% csrf_token %}
-          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <form method="post" action="{% url 'login' %}" class="volet" data-volet="connexion" novalidate>{% csrf_token %}
+          <input type="hidden" name="next"><input type="hidden" name="page" value="{% if not request.GET.compte %}{{ request.get_full_path }}{% endif %}">
           <div class="alert alert-danger small d-none erreur-globale"></div>
-          <label class="form-label fw-semibold" for="mc-ident">Email</label>
+          <label class="form-label fw-semibold" for="mc-ident">Email ou nom d'utilisateur</label>
           <input type="text" name="username" id="mc-ident" class="form-control mb-3" placeholder="vous@exemple.com" autocomplete="username" required>
           <label class="form-label fw-semibold" for="mc-mdp">Mot de passe</label>
           <div class="input-group mb-4">
             <input type="password" name="password" id="mc-mdp" class="form-control" placeholder="••••••••" autocomplete="current-password" required>
             <button type="button" class="btn btn-outline-secondary voir-mdp" title="Afficher"><i class="bi bi-eye"></i></button>
           </div>
-          <button class="btn btn-success btn-lg w-100"><i class="bi bi-box-arrow-in-right"></i> Se connecter</button>
-          <p class="text-center small text-muted mt-3 mb-0">Pas encore de compte ? <a href="#" data-onglet="inscription" class="fw-semibold">Créer un compte</a></p>
+          <div class="pied-compte"><button type="button" class="btn btn-link px-0" data-onglet="inscription">Créer un compte</button>
+            <button class="btn btn-success"><i class="bi bi-box-arrow-in-right"></i> Se connecter</button></div>
         </form>
 
         <!-- Inscription : toujours un compte client -->
         <form method="post" action="{% url 'inscription' %}" class="volet d-none" data-volet="inscription" novalidate>{% csrf_token %}
-          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <input type="hidden" name="next"><input type="hidden" name="page" value="{% if not request.GET.compte %}{{ request.get_full_path }}{% endif %}">
           <div class="alert alert-success-subtle small py-2 mb-3"><i class="bi bi-person-check text-vert"></i> Créez votre <b>compte client</b> pour commander et suivre vos commandes.</div>
           <div class="alert alert-danger small d-none erreur-globale"></div>
           <div class="row g-2">
@@ -44,8 +38,8 @@
             <div class="col-sm-6"><label class="form-label small fw-semibold">Mot de passe *</label><input name="mot_de_passe" type="password" class="form-control" autocomplete="new-password" placeholder="8 caractères min."><div class="invalid-feedback" data-pour="mot_de_passe"></div></div>
             <div class="col-sm-6"><label class="form-label small fw-semibold">Confirmation *</label><input name="confirmation" type="password" class="form-control" autocomplete="new-password"><div class="invalid-feedback" data-pour="confirmation"></div></div>
           </div>
-          <button class="btn btn-success btn-lg w-100 mt-4"><i class="bi bi-person-plus"></i> Créer mon compte client</button>
-          <p class="text-center small text-muted mt-3 mb-0">Déjà inscrit ? <a href="#" data-onglet="connexion" class="fw-semibold">Se connecter</a></p>
+          <div class="pied-compte mt-4"><button type="button" class="btn btn-link px-0" data-onglet="connexion">J'ai déjà un compte</button>
+            <button class="btn btn-success"><i class="bi bi-person-plus"></i> Créer mon compte</button></div>
         </form>
       </div>
     </div>
@@ -56,9 +50,8 @@
   const modalEl = document.getElementById('modal-compte');
   const modal = () => bootstrap.Modal.getOrCreateInstance(modalEl);
   function onglet(nom) {
-    modalEl.querySelectorAll('.onglets-compte button').forEach(b => b.classList.toggle('active', b.dataset.onglet === nom));
     modalEl.querySelectorAll('.volet').forEach(v => v.classList.toggle('d-none', v.dataset.volet !== nom));
-    document.getElementById('modal-compte-titre').textContent = nom === 'connexion' ? 'Bienvenue sur Azirate' : 'Créer mon compte client';
+    document.getElementById('modal-compte-titre').textContent = nom === 'connexion' ? 'Se connecter' : 'Créer un compte';
     setTimeout(() => modalEl.querySelector(`.volet[data-volet="${nom}"] input:not([type=hidden])`)?.focus(), 200);
   }
   // Ouvrir le modal : tout élément [data-compte="connexion|inscription"]
@@ -95,10 +88,13 @@
     btn.disabled = false; btn.innerHTML = html;
   }));
   // ?compte=connexion ou ?compte=inscription ouvre directement le modal
-  const p = new URLSearchParams(location.search).get('compte');
+  const url = new URL(location.href), p = url.searchParams.get('compte'), suite = url.searchParams.get('next');
+  // Page demandée avant la connexion (vérifiée par le serveur)
+  if (suite) modalEl.querySelectorAll('[name=next]').forEach(i => { i.value = suite; });
   if (p === 'connexion' || p === 'inscription') {
     ouvrirCompte(p);
-    history.replaceState(null, '', location.pathname + location.search.replace(/[?&]compte=\w+/, '').replace(/^&/, '?'));
+    url.searchParams.delete('compte'); url.searchParams.delete('next');
+    history.replaceState(null, '', url.pathname + url.search);
   }
 })();
 </script>

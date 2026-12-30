@@ -11,8 +11,10 @@ from django.db.models import Count, Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
 from . import livraison
@@ -272,7 +274,12 @@ def commander(request):
         Notification.aux_admins(
             f"Nouvelle commande {cmd.numero}",
             f"{client.nom} · {len(lignes)} produit(s) · {total:,.0f} GNF · confirmée automatiquement".replace(",", " "),
-            reverse("commande_detail", args=[cmd.pk]), "commande")
+            reverse("commande_detail", args=[cmd.pk]), "commande", client=client,
+            details=["Produits", *(f"  - {l['produit'].nom} : {_fmt(l['quantite'])} {l['produit'].unite}" for l in lignes),
+                     f"Livraison : {cmd.get_mode_livraison_display()} le {cmd.date_livraison:%d/%m/%Y} "
+                     f"{cmd.get_creneau_display()}".rstrip(),
+                     f"Adresse : {cmd.get_commune_display()}, {cmd.adresse_livraison}",
+                     *([f"Note : {cmd.notes}"] if cmd.notes else [])])
     request.session[PANIER] = {}
     cond = cmd.conditions_annulation()
     limite = (f" Annulation gratuite possible jusqu'à {timezone.localtime(cond['limite_gratuite']):%H:%M le %d/%m}."
@@ -286,17 +293,37 @@ def _est_ajax(request):
     return request.headers.get("X-Requested-With") == "XMLHttpRequest"
 
 
-def _suivant(request, defaut):
-    """Page où revenir après connexion (uniquement une adresse de ce site)."""
-    s = request.POST.get("next") or request.GET.get("next")
+def _adresse_sure(request, champ):
+    """Adresse reçue dans « champ », uniquement si elle appartient à ce site."""
+    s = request.POST.get(champ) or request.GET.get(champ)
     if s and url_has_allowed_host_and_scheme(s, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
         return s
-    return reverse(defaut) if defaut and "/" not in defaut else defaut
+    return ""
 
 
-@require_POST
-def connexion_client(request):
-    """Connexion depuis le modal du site (réponse JSON)."""
+def _suivant(request, defaut):
+    """Page demandée avant la connexion, sinon la page où se trouvait le client, sinon « defaut »."""
+    return _adresse_sure(request, "next") or _adresse_sure(request, "page") or reverse(defaut)
+
+
+def _apres_connexion(request, user):
+    """Le personnel arrive dans la gestion, le client reste sur le site."""
+    if user.is_staff and not client_de(user):
+        return _adresse_sure(request, "next") or reverse("dashboard")
+    return _suivant(request, "panier" if request.session.get("panier") else "mon_profil")
+
+
+@never_cache
+@sensitive_post_parameters("password")
+def connexion(request):
+    """Pas de page de connexion à part : une fenêtre s'ouvre sur la boutique et envoie le formulaire (réponse JSON)."""
+    if request.method != "POST":
+        if request.user.is_authenticated:
+            return redirect(_apres_connexion(request, request.user))
+        suite = {"compte": "connexion"}
+        if _adresse_sure(request, "next"):
+            suite["next"] = _adresse_sure(request, "next")
+        return redirect(f"{reverse('boutique')}?{urlencode(suite)}")
     ident, mdp = request.POST.get("username", "").strip(), request.POST.get("password", "")
     if not ident or not mdp:
         return JsonResponse({"ok": False, "erreur": "Saisissez votre email et votre mot de passe."}, status=400)
@@ -307,12 +334,9 @@ def connexion_client(request):
     login(request, user)
     if panier:
         request.session["panier"] = panier   # le panier survit à la connexion
-    if user.is_staff and not client_de(user):
-        url = reverse("dashboard")
-    else:
-        url = _suivant(request, "panier" if panier else "mon_profil")
     nom = (client_de(user).nom if client_de(user) else "") or user.first_name or user.username
-    return JsonResponse({"ok": True, "redirect": url, "message": f"Bonjour {nom} !"})
+    messages.success(request, f"Bonjour {nom}, vous êtes connecté(e).")
+    return JsonResponse({"ok": True, "redirect": _apres_connexion(request, user)})
 
 
 def inscription(request):
@@ -328,10 +352,10 @@ def inscription(request):
             user = get_user_model().objects.create_user(
                 username=d["email"], email=d["email"], password=d["mot_de_passe"], first_name=d["nom"][:150],
                 is_staff=False, is_superuser=False)
-            Client.objects.create(user=user, nom=d["nom"], type_client=d["type_client"], telephone=d["telephone"],
-                                  email=d["email"], ville=d["ville"], adresse=d["adresse"])
+            client = Client.objects.create(user=user, nom=d["nom"], type_client=d["type_client"], telephone=d["telephone"],
+                                           email=d["email"], ville=d["ville"], adresse=d["adresse"])
             Notification.aux_admins("Nouveau client inscrit", f"{d['nom']} · {d['ville']}",
-                                    reverse("client_list") + f"?q={d['email']}", "info")
+                                    reverse("client_list") + f"?q={d['email']}", "info", client=client)
         panier = request.session.get("panier", {})
         login(request, user, backend="ventes.backends.EmailOuUsernameBackend")
         if panier:
@@ -448,7 +472,7 @@ def client_annuler(request, pk):
     rembourse = f" · à rembourser : {montant:,.0f} GNF ({cond['taux']} %)".replace(",", " ") if montant else ""
     Notification.aux_admins(f"Commande {cmd.numero} annulée par le client",
                             f"{cmd.client.nom}{rembourse}{' · ' + motif if motif else ''}",
-                            reverse("commande_detail", args=[cmd.pk]), "refus")
+                            reverse("commande_detail", args=[cmd.pk]), "refus", client=cmd.client)
     if montant:
         messages.success(request, f"La commande {cmd.numero} est annulée. Remboursement prévu : "
                                   f"{montant:,.0f} GNF ({cond['taux']} % des sommes payées).".replace(",", " "))
@@ -479,7 +503,7 @@ def client_payer(request, pk):
         montant = f"{p.montant:,.0f} GNF".replace(",", " ")
         Notification.aux_admins(f"Paiement reçu – {cmd.numero}",
                                 f"{cmd.client.nom} · {p.get_mode_display()} · {montant} · réf. {p.reference or '—'}",
-                                reverse("facture_detail", args=[facture.pk]), "paiement")
+                                reverse("facture_detail", args=[facture.pk]), "paiement", client=cmd.client)
         Notification.au_client(cmd.client, f"Paiement confirmé – {cmd.numero}",
                                f"Nous avons bien enregistré votre paiement de {montant}. Merci !",
                                reverse("client_commande", args=[cmd.pk]), "validation")

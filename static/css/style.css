@@ -265,21 +265,6 @@ hr { border-color: var(--bord); opacity: 1; }
 #lignes .input-group-text { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 
 /* ------------------------------------------------------------------ connexion */
-.page-connexion { min-height: 100vh; display: grid; grid-template-columns: 1.1fr 1fr; background: var(--surface); }
-.page-connexion .visuel { position: relative; overflow: hidden; background: linear-gradient(150deg, #172e66 0%, #2f7d33 55%, #4fac4a 100%); color: #fff; padding: 3rem; display: flex; flex-direction: column; justify-content: space-between; }
-.page-connexion .visuel::before { content: ""; position: absolute; width: 520px; height: 520px; border-radius: 50%; border: 70px solid rgba(255, 255, 255, .06); right: -200px; bottom: -200px; }
-.page-connexion .visuel::after { content: ""; position: absolute; width: 260px; height: 260px; border-radius: 50%; background: rgba(255, 255, 255, .06); left: -80px; top: 30%; }
-.page-connexion .visuel > * { position: relative; z-index: 1; }
-.page-connexion .visuel h1 { font-size: 2.6rem; font-weight: 800; line-height: 1.1; max-width: 480px; letter-spacing: -.04em; }
-.page-connexion .atout { display: flex; gap: .8rem; align-items: center; margin-top: .9rem; opacity: .92; }
-.page-connexion .atout i { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: rgba(255, 255, 255, .14); }
-.page-connexion .formulaire { display: flex; align-items: center; justify-content: center; padding: 2rem; }
-.page-connexion .formulaire > div { width: 100%; max-width: 400px; }
-.page-connexion .form-control { height: 50px; }
-.page-connexion .input-icone { position: relative; }
-.page-connexion .input-icone i { position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); color: var(--gris-clair); }
-.page-connexion .input-icone input { padding-left: 2.7rem; }
-@media (max-width: 900px) { .page-connexion { grid-template-columns: 1fr; } .page-connexion .visuel { display: none; } }
 
 /* ------------------------------------------------------------------ impression */
 @media print {
@@ -365,11 +350,11 @@ hr { border-color: var(--bord); opacity: 1; }
 .modal-compte { max-width: 540px; }
 .modal-compte .modal-content { border: 0; border-radius: 22px; box-shadow: 0 30px 80px -20px rgba(22, 37, 79, .45); }
 .modal-compte .modal-body { padding: 1rem 1.75rem 1.75rem; }
-.modal-compte .modal-header { padding: 1.5rem 1.75rem 0; }
+.modal-compte .modal-header { padding: 1rem 1.75rem; border: 0; border-radius: 22px 22px 0 0; background: linear-gradient(135deg, var(--vert-fonce), var(--vert-2)); }
+.modal-compte .modal-title { color: #fff; }
+.modal-compte .modal-header .btn-close { filter: invert(1) grayscale(1) brightness(2); }
+.pied-compte { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--bord); margin: 0 -1.75rem; padding: 1rem 1.75rem 0; }
 .logo-mini { width: 34px; height: 34px; border-radius: 10px; background: var(--degrade); color: #fff; display: grid; place-items: center; }
-.onglets-compte { display: grid; grid-template-columns: 1fr 1fr; background: var(--bord-2); border-radius: 14px; padding: 4px; }
-.onglets-compte button { border: 0; background: transparent; padding: .6rem; border-radius: 11px; font-weight: 700; color: var(--gris); transition: all .15s; }
-.onglets-compte button.active { background: #fff; color: var(--vert-fonce); box-shadow: 0 2px 8px rgba(22, 37, 79, .08); }
 .alert-success-subtle { background: var(--vert-tres-clair); border: 1px solid #c8e8c4; color: var(--texte); }
 .modal-backdrop.show { opacity: .45; backdrop-filter: blur(2px); }
 .modal-compte .form-control.is-invalid { background-image: none; padding-right: .75rem; }
@@ -380,12 +365,10 @@ hr { border-color: var(--bord); opacity: 1; }
 .sidebar .brand { height: auto; padding: 1rem 1.4rem .6rem; }
 .sidebar .brand .logo-img { height: 46px; width: auto; display: block; }
 .nav-client .marque .logo-img { height: 38px; width: auto; display: block; }
-.logo-connexion { height: 64px; width: auto; }
 .logo-doc { height: 52px; width: auto; }
-.logo-modal { height: 30px; width: auto; }
 .pied-logo { height: 34px; width: auto; }
 .page-titre, h1, h2, h3, h4, h5 { color: var(--marine); }
-.hero h2, .page-connexion .visuel h1, .text-white { color: #fff; }
+.hero h2, .text-white { color: #fff; }
 .btn-primary { --bs-btn-bg: var(--marine); --bs-btn-border-color: var(--marine); --bs-btn-hover-bg: var(--marine-fonce); --bs-btn-hover-border-color: var(--marine-fonce); --bs-btn-active-bg: var(--marine-fonce); }
 .text-primary { color: var(--marine) !important; }
 .bg-primary { background-color: var(--marine) !important; }

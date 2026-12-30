@@ -30,7 +30,6 @@ urlpatterns = [
     path("panier/maj/", c.panier_maj, name="panier_maj"),
     path("panier/commander/", c.commander, name="commander"),
     path("inscription/", c.inscription, name="inscription"),
-    path("compte/connexion/", c.connexion_client, name="connexion_client"),
     path("mon-compte/", RedirectView.as_view(pattern_name="mon_profil")),       # ancienne page « Mon espace »
     path("mon-compte/profil/", c.mon_profil, name="mon_profil"),
     path("mon-compte/mot-de-passe/lien/", mdp.envoyer_lien, name="mot_de_passe_lien"),

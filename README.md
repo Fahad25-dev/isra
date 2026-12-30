@@ -84,6 +84,18 @@ Le menu **« Profil »** (`/mon-compte/profil/`) permet au client de changer à 
 
 **Mot de passe** : le bouton « Recevoir le lien par email » envoie un lien valable 1 heure, utilisable une seule fois. L'envoi passe par Gmail : copiez `.env.example` en `.env`, puis renseignez `EMAIL_HOST_USER` et `EMAIL_HOST_PASSWORD` (un *mot de passe d'application* Google). Le fichier `.env` n'est jamais envoyé sur Git. Pour voir les emails dans le terminal sans les envoyer : `EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend`.
 
+## Connexion
+
+Pas de page de connexion séparée : `/connexion/` ouvre une fenêtre sur la boutique. Le personnel arrive ensuite dans la gestion (ou sur la page demandée), le client reste sur le site.
+
+## Emails aux administrateurs
+
+Chaque notification de la cloche des administrateurs part aussi par email : nouvelle commande, commande annulée, paiement, nouvel abonnement, commande d'abonnement créée ou impossible, abonnement modifié, mis en pause, repris, sauté ou résilié, nouveau client.
+- Destinataires : les comptes actifs du personnel qui ont un email (Administration → Utilisateurs). Si aucun n'en a, l'adresse `EMAIL_HOST_USER`.
+- Répondre à l'email écrit directement au client.
+- `SITE_URL` (dans `.env`) est l'adresse du site utilisée dans les liens : à changer à la mise en ligne.
+- Un email en échec ne bloque jamais le client : l'erreur est écrite dans le journal du serveur.
+
 ## Utilisateurs et rôles
 Menu **Administration → Utilisateurs** (`/utilisateurs/`), visible uniquement des administrateurs :
 - **Administrateur** : accès complet, y compris la gestion des comptes.

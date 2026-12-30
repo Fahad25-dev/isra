@@ -10,7 +10,8 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Abonnement, Categorie, Client, LigneAbonnement, Produit
+from .abonnements import generer_commandes_abonnements
+from .models import Abonnement, Categorie, Client, Commande, LigneAbonnement, Notification, Produit
 
 
 class ModifierAbonnementTests(TestCase):
@@ -145,7 +146,7 @@ class MonProfilTests(TestCase):
         _r, lien = self.demander_lien()
         self.client = self.client_class()
         r = self.choisir(lien)
-        self.assertRedirects(r, reverse("login"))
+        self.assertRedirects(r, reverse("boutique") + "?compte=connexion")
         self.assertContains(r, "Votre mot de passe a été changé")
 
     def test_lien_expire_ou_faux(self):
@@ -184,14 +185,6 @@ class MonProfilTests(TestCase):
         self.assertContains(r, "Mes informations")
         self.assertNotContains(r, "Mon espace")
 
-    def test_arrivee_sur_le_profil_apres_connexion(self):
-        self.client.logout()
-        d = {"username": "awa@test.gn", "password": self.MDP}
-        self.assertEqual(self.client.post(reverse("connexion_client"), d).json()["redirect"], reverse("mon_profil"))
-        self.client.logout()
-        r = self.client.post(reverse("login"), d, follow=True)
-        self.assertRedirects(r, reverse("mon_profil"))
-
     def test_compte_sans_fiche_client(self):
         for staff, cible in ((True, "dashboard"), (False, "boutique")):
             u = get_user_model().objects.create_user(f"sans-{staff}", password=self.MDP, is_staff=staff)
@@ -201,3 +194,136 @@ class MonProfilTests(TestCase):
     def test_connexion_obligatoire(self):
         self.client.logout()
         self.assertEqual(self.client.get(reverse("mon_profil")).status_code, 302)
+
+
+class ConnexionTests(TestCase):
+    MDP = "test-connexion-1"
+
+    def setUp(self):
+        U = get_user_model()
+        self.user = U.objects.create_user("awa@test.gn", email="awa@test.gn", password=self.MDP)
+        Client.objects.create(nom="Awa", user=self.user)
+        U.objects.create_user("chef", password=self.MDP, is_staff=True)
+
+    def connecter(self, ident="awa@test.gn", **donnees):
+        self.client.logout()
+        return self.client.post(reverse("login"), {"username": ident, "password": self.MDP, **donnees})
+
+    def test_page_ouvre_la_fenetre(self):
+        r = self.client.get(reverse("login"), {"next": "/commandes/"})
+        self.assertRedirects(r, "/boutique/?compte=connexion&next=%2Fcommandes%2F")
+        self.assertContains(self.client.get(r.url), 'id="modal-compte"')
+        self.assertRedirects(self.client.get(reverse("login"), {"next": "https://mal.example/"}),
+                             "/boutique/?compte=connexion")
+
+    def test_destination(self):
+        for ident, donnees, cible in (
+                ("awa@test.gn", {}, reverse("mon_profil")),
+                ("awa@test.gn", {"page": "/boutique/?q=riz"}, "/boutique/?q=riz"),
+                ("awa@test.gn", {"next": "https://mal.example/", "page": "//mal.example"}, reverse("mon_profil")),
+                ("chef", {"page": "/boutique/"}, reverse("dashboard")),
+                ("chef", {"next": "/commandes/", "page": "/boutique/"}, "/commandes/")):
+            self.assertEqual(self.connecter(ident, **donnees).json(), {"ok": True, "redirect": cible})
+
+    def test_mauvais_mot_de_passe(self):
+        r = self.connecter(password="faux")
+        self.assertEqual((r.status_code, r.json()["ok"]), (400, False))
+
+    def test_message_et_deja_connecte(self):
+        self.connecter()
+        self.assertContains(self.client.get(reverse("boutique")), "Bonjour Awa, vous êtes connecté(e).")
+        self.assertRedirects(self.client.get(reverse("login")), reverse("mon_profil"))
+
+
+class EmailsAdminTests(TestCase):
+    def setUp(self):
+        U = get_user_model()
+        self.chef = U.objects.create_user("chef", email="chef@test.gn", password="x", is_staff=True)
+        U.objects.create_user("ancien", email="ancien@test.gn", password="x", is_staff=True, is_active=False)
+        user = U.objects.create_user("awa", password="x")
+        self.awa = Client.objects.create(nom="Awa", user=user, email="awa@test.gn", telephone="+224 600")
+        cat = Categorie.objects.create(nom="Légumes")
+        self.riz, self.mil = [Produit.objects.create(nom=n, categorie=cat, prix_vente=1000, stock_initial=100,
+                                                     quantite_min=1) for n in ("Riz", "Mil")]
+        self.jour = timezone.localdate() + timedelta(days=5)
+        self.ab = Abonnement.objects.create(client=self.awa, jour_semaine=self.jour.weekday(), commune="ratoma",
+                                            adresse="Kipé", prochaine_livraison=self.jour)
+        self.ligne = LigneAbonnement.objects.create(abonnement=self.ab, produit=self.riz, quantite=3)
+        self.client.force_login(user)
+
+    def emails(self, nom, args=(), **donnees):
+        """Envoie le formulaire et retourne les emails partis."""
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse(nom, args=args), donnees)
+        return mail.outbox[:]
+
+    def action(self, action):
+        return self.emails("abonnement_action", [self.ab.pk, action])
+
+    def panier(self):
+        s = self.client.session
+        s["panier"] = {str(self.riz.pk): "4"}
+        s.save()
+
+    LIVRAISON = {"commune": "ratoma", "adresse_livraison": "Kipé", "creneau": "matin", "mode_livraison": "programmee",
+                 "confirme_conakry": "on", "accepte_cgv": "on"}
+
+    def test_actions_sur_abonnement(self):
+        for action, titre in (("sauter", "Livraison d'abonnement sautée"), ("pause", "Abonnement mis en pause"),
+                              ("reprendre", "Abonnement repris"), ("resilier", "Abonnement résilié")):
+            [m] = self.action(action)
+            self.assertEqual((m.subject, m.to, m.reply_to), (f"[Azirate] {titre}", ["chef@test.gn"], ["awa@test.gn"]))
+            self.assertIn("Awa", m.body)
+            self.assertTrue(Notification.objects.filter(destinataire=self.chef, titre=titre).exists())
+
+    def test_modification(self):
+        self.assertEqual(self.emails("abonnement_modifier", [self.ab.pk], adresse="Kipé"), [])      # rien n'a changé
+        [m] = self.emails("abonnement_modifier", [self.ab.pk], **{"adresse": "Nongo", f"q_{self.ligne.pk}": "5",
+                                                                  f"ajout_{self.mil.pk}": "2"})
+        self.assertEqual(m.subject, "[Azirate] Abonnement modifié")
+        for texte in ("Adresse : Kipé → Nongo", "Riz : 3 kg → 5 kg", "Mil : ajouté → 2 kg"):
+            self.assertIn(texte, m.body)
+
+    def test_retirer_tout_resilie(self):
+        [m] = self.emails("abonnement_modifier", [self.ab.pk], **{f"q_{self.ligne.pk}": "0"})
+        self.assertEqual(m.subject, "[Azirate] Abonnement résilié")
+
+    def test_commande_paiement_annulation(self):
+        self.panier()
+        jour = (timezone.localdate() + timedelta(days=3)).isoformat()
+        [m] = self.emails("commander", date_livraison=jour, **self.LIVRAISON)
+        cmd = Commande.objects.get()
+        self.assertEqual(m.subject, f"[Azirate] Nouvelle commande {cmd.numero}")
+        self.assertIn("Riz : 4 kg", m.body)
+        self.assertIn(reverse("commande_detail", args=[cmd.pk]), m.body)
+        [m] = self.emails("client_payer", [cmd.pk], mode="orange_money", reference="OM1")
+        self.assertIn("Paiement reçu", m.subject)
+        [m] = self.emails("client_annuler", [cmd.pk], motif="x" * 400, accepte_retenue="on")
+        self.assertIn("annulée par le client", m.subject)
+
+    def test_nouvel_abonnement(self):
+        self.panier()
+        envois = self.emails("abonnement_creer", frequence="mensuel", jour_mois=str((self.jour + timedelta(days=5)).day % 28 + 1),
+                             **self.LIVRAISON)
+        self.assertEqual(envois[0].subject, "[Azirate] Nouvel abonnement")
+
+    def test_commande_generee_ou_impossible(self):
+        for stock, sujet in ((100, "Commande d'abonnement CMD"), (0, "Livraison d'abonnement impossible")):
+            mail.outbox.clear()
+            Produit.objects.update(stock_initial=stock)
+            self.ab.refresh_from_db()
+            with self.captureOnCommitCallbacks(execute=True):
+                generer_commandes_abonnements(self.ab.prochaine_livraison - timedelta(days=2))
+            self.assertIn(sujet, mail.outbox[0].subject)
+
+    def test_panne_ne_bloque_pas_le_client(self):
+        with patch("django.core.mail.EmailMessage.send", side_effect=OSError), self.assertLogs("ventes.courriels"):
+            self.action("pause")
+        self.ab.refresh_from_db()
+        self.assertEqual(self.ab.statut, Abonnement.PAUSE)
+
+    def test_sans_email_admin_utilise_l_adresse_du_site(self):
+        get_user_model().objects.filter(is_staff=True).update(email="")
+        with self.settings(EMAIL_HOST_USER="site@test.gn"):
+            self.assertEqual(self.action("pause")[0].to, ["site@test.gn"])

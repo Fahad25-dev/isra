@@ -52,6 +52,10 @@ def generer_commandes_abonnements(aujourd_hui=None):
     return crees
 
 
+def _details_produits(lignes):
+    return ["Produits", *(f"  - {p.nom} : {q.normalize():f} {p.unite}" for p, q in lignes)]
+
+
 def _creer_commande(ab):
     stocks = {p.pk: p for p in Produit.avec_stock().filter(pk__in=ab.lignes.values("produit"))}
     promos = promotions_actives()
@@ -68,6 +72,9 @@ def _creer_commande(ab):
                                f"Aucun produit de votre abonnement n'est disponible pour le "
                                f"{ab.prochaine_livraison:%d/%m}. Nous passons à la livraison suivante.",
                                reverse("mes_abonnements"), "refus")
+        Notification.aux_admins("Livraison d'abonnement impossible",
+                                f"{ab.client.nom} · aucun produit disponible pour le {ab.prochaine_livraison:%d/%m} : "
+                                f"{', '.join(absents)}", reverse("abonnement_list"), "refus", client=ab.client)
         return None
     cmd = Commande.objects.create(
         client=ab.client, statut=Commande.CONFIRMEE, en_ligne=True, abonnement=ab,
@@ -85,7 +92,10 @@ def _creer_commande(ab):
                            reverse("client_commande", args=[cmd.pk]), "commande")
     Notification.aux_admins(f"Commande d'abonnement {cmd.numero}",
                             f"{ab.client.nom} · livraison le {ab.prochaine_livraison:%d/%m} · {_fmt_gnf(total)}",
-                            reverse("commande_detail", args=[cmd.pk]), "commande")
+                            reverse("commande_detail", args=[cmd.pk]), "commande", client=ab.client,
+                            details=[*_details_produits((p, q) for p, q, _prix in lignes),
+                                     f"Livraison : {ab.get_creneau_display()}, {ab.get_commune_display()}, {ab.adresse}",
+                                     *([manque.strip()] if manque else [])])
     return cmd
 
 
@@ -146,7 +156,10 @@ def abonnement_creer(request):
         LigneAbonnement.objects.bulk_create([LigneAbonnement(abonnement=ab, produit=l["produit"], quantite=l["quantite"])
                                              for l in lignes])
     Notification.aux_admins("Nouvel abonnement", f"{client.nom} · {ab.libelle_rythme.lower()} · "
-                            f"{len(lignes)} produit(s)", reverse("abonnement_list"), "commande")
+                            f"{len(lignes)} produit(s) · première livraison le {ab.prochaine_livraison:%d/%m/%Y}",
+                            reverse("abonnement_list"), "commande", client=client,
+                            details=[*_details_produits((l["produit"], l["quantite"]) for l in lignes),
+                                     f"Livraison : {ab.get_creneau_display()}, {ab.get_commune_display()}, {ab.adresse}"])
     request.session["panier"] = {}
     generer_commandes_abonnements()
     messages.success(request, f"Abonnement créé : {ab.libelle_rythme.lower()}, première livraison le "
@@ -181,8 +194,10 @@ def abonnement_action(request, pk, action):
     ab = _abonnement_du_client(request, pk)
     if not ab or ab.statut == Abonnement.RESILIE:
         return redirect("mes_abonnements")
+    avis = None                                   # (titre, précision, type) pour les administrateurs
     if action == "pause":
         ab.statut = Abonnement.PAUSE
+        avis = ("Abonnement mis en pause", "aucune nouvelle commande ne sera créée", "refus")
         messages.success(request, "Abonnement mis en pause : aucune nouvelle commande ne sera créée.")
     elif action == "reprendre":
         ab.statut = Abonnement.ACTIF
@@ -190,18 +205,42 @@ def abonnement_action(request, pk, action):
         if ab.prochaine_livraison < demain:
             ab.prochaine_livraison = ab.date_suivante(timezone.localdate())
         messages.success(request, f"Abonnement repris : prochaine livraison le {ab.prochaine_livraison:%d/%m/%Y}.")
+        avis = ("Abonnement repris", f"prochaine livraison le {ab.prochaine_livraison:%d/%m/%Y}", "validation")
     elif action == "sauter":
-        ab.prochaine_livraison = ab.date_suivante(ab.prochaine_livraison)
+        sautee = ab.prochaine_livraison
+        ab.prochaine_livraison = ab.date_suivante(sautee)
+        avis = ("Livraison d'abonnement sautée",
+                f"livraison du {sautee:%d/%m/%Y} sautée, la suivante est le {ab.prochaine_livraison:%d/%m/%Y}", "info")
         messages.success(request, f"Livraison sautée : la suivante aura lieu le {ab.prochaine_livraison:%d/%m/%Y}.")
     elif action == "resilier":
         ab.statut = Abonnement.RESILIE
         messages.success(request, "Abonnement résilié. Les commandes déjà créées restent visibles dans vos commandes.")
-        Notification.aux_admins("Abonnement résilié", f"{ab.client.nom} · abonnement #{ab.pk}",
-                                reverse("abonnement_list"), "refus")
+        avis = ("Abonnement résilié", "les commandes déjà créées restent valables", "refus")
     ab.save()
+    if avis:
+        _prevenir_admins(ab, *avis)
     if action == "reprendre":
         generer_commandes_abonnements()
     return redirect("mes_abonnements")
+
+
+def _prevenir_admins(ab, titre, precision, type_, details=()):
+    Notification.aux_admins(titre, f"{ab.client.nom} · abonnement #{ab.pk} ({ab.libelle_rythme.lower()}) · {precision}",
+                            reverse("abonnement_list"), type_, client=ab.client, details=details)
+
+
+def _etat(ab):
+    """Photo de l'abonnement, pour dire aux administrateurs ce que le client a changé."""
+    etat = {"Rythme": ab.libelle_rythme, "Créneau": ab.get_creneau_display(), "Commune": ab.get_commune_display(),
+            "Adresse": ab.adresse}
+    for l in ab.lignes.select_related("produit"):
+        etat[l.produit.nom] = f"{l.quantite.normalize():f} {l.produit.unite}"
+    return etat
+
+
+def _changements(avant, apres):
+    return [f"  - {cle} : {avant.get(cle, 'ajouté')} → {apres.get(cle, 'retiré')}"
+            for cle in {**avant, **apres} if avant.get(cle) != apres.get(cle)]
 
 
 def _ajouter_produits(ab, donnees):
@@ -243,6 +282,7 @@ def abonnement_modifier(request, pk):
     if not ab or ab.statut == Abonnement.RESILIE:
         return redirect("mes_abonnements")
     P = request.POST
+    avant = _etat(ab)
     ancien_rythme = (ab.frequence, ab.jour_semaine, ab.jour_mois)
     if P.get("frequence") in dict(Abonnement.FREQUENCES):
         ab.frequence = P["frequence"]
@@ -284,6 +324,12 @@ def abonnement_modifier(request, pk):
     for e in erreurs:
         messages.error(request, e)
     ab.save()
+    changements = _changements(avant, _etat(Abonnement.objects.get(pk=ab.pk)))
+    if ab.statut == Abonnement.RESILIE:
+        _prevenir_admins(ab, "Abonnement résilié", "le client a retiré tous les produits", "refus")
+    elif changements:
+        _prevenir_admins(ab, "Abonnement modifié", f"prochaine livraison le {ab.prochaine_livraison:%d/%m/%Y}", "info",
+                         ["Changements", *changements])
     if not erreurs and ab.statut != Abonnement.RESILIE:
         messages.success(request, f"Abonnement mis à jour : {ab.libelle_rythme.lower()}, prochaine livraison le "
                                   f"{ab.prochaine_livraison:%d/%m/%Y}.")

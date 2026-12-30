@@ -439,10 +439,14 @@ class Notification(models.Model):
         return self.ICONES.get(self.type, self.ICONES["info"])
 
     @classmethod
-    def aux_admins(cls, titre, message="", lien="", type="info"):
+    def aux_admins(cls, titre, message="", lien="", type="info", client=None, details=()):
+        """Cloche + email. « client » et « details » (lignes de texte) complètent seulement l'email."""
         from django.contrib.auth import get_user_model
-        admins = get_user_model().objects.filter(is_staff=True, is_active=True)
-        cls.objects.bulk_create([cls(destinataire=u, titre=titre, message=message, lien=lien, type=type) for u in admins])
+        from .courriels import envoyer_aux_admins
+        admins = list(get_user_model().objects.filter(is_staff=True, is_active=True))
+        cls.objects.bulk_create([cls(destinataire=u, titre=titre[:150], message=message[:255], lien=lien, type=type)
+                                 for u in admins])
+        envoyer_aux_admins(admins, titre, message, lien, client, details)
 
     @classmethod
     def au_client(cls, client, titre, message="", lien="", type="info"):

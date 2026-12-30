@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
 import os
+import sys
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -158,6 +159,8 @@ EMAIL_TIMEOUT = 15
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '').replace(' ', '')   # Google l'affiche avec des espaces
 DEFAULT_FROM_EMAIL = f'Azirate <{EMAIL_HOST_USER}>' if EMAIL_HOST_USER else 'webmaster@localhost'
+EMAIL_ARRIERE_PLAN = 'test' not in sys.argv     # emails aux admins envoyés sans faire attendre le client
+SITE_URL = os.environ.get('SITE_URL', 'http://127.0.0.1:8000').rstrip('/')     # début des liens dans ces emails
 PASSWORD_RESET_TIMEOUT = 60 * 60          # durée de validité du lien : 1 heure
 
 # Instructions affichées au client sur la page de paiement (à compléter avec vos vrais numéros).
