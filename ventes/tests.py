@@ -1,17 +1,23 @@
 import re
-from datetime import timedelta
+from datetime import date, datetime, timedelta
+from importlib import import_module
 from decimal import Decimal
 from smtplib import SMTPException
 from unittest.mock import patch
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core import mail
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
 from .abonnements import generer_commandes_abonnements
-from .models import Abonnement, Categorie, Client, Commande, LigneAbonnement, Notification, Produit
+from .historique import historique
+from .models import (Abonnement, Categorie, Client, Commande, EvenementAbonnement as Ev, Facture, LigneAbonnement,
+                     LigneCommande, Notification, Paiement, Produit)
 
 
 class ModifierAbonnementTests(TestCase):
@@ -256,7 +262,7 @@ class EmailsAdminTests(TestCase):
         mail.outbox.clear()
         with self.captureOnCommitCallbacks(execute=True):
             self.client.post(reverse(nom, args=args), donnees)
-        return mail.outbox[:]
+        return [m for m in mail.outbox if m.to != ["awa@test.gn"]]
 
     def action(self, action):
         return self.emails("abonnement_action", [self.ab.pk, action])
@@ -315,7 +321,7 @@ class EmailsAdminTests(TestCase):
             self.ab.refresh_from_db()
             with self.captureOnCommitCallbacks(execute=True):
                 generer_commandes_abonnements(self.ab.prochaine_livraison - timedelta(days=2))
-            self.assertIn(sujet, mail.outbox[0].subject)
+            self.assertTrue(any(sujet in m.subject for m in mail.outbox if m.to != ["awa@test.gn"]))
 
     def test_panne_ne_bloque_pas_le_client(self):
         with patch("django.core.mail.EmailMessage.send", side_effect=OSError), self.assertLogs("ventes.courriels"):
@@ -327,3 +333,186 @@ class EmailsAdminTests(TestCase):
         get_user_model().objects.filter(is_staff=True).update(email="")
         with self.settings(EMAIL_HOST_USER="site@test.gn"):
             self.assertEqual(self.action("pause")[0].to, ["site@test.gn"])
+
+
+class HistoriqueAbonnementTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user("awa", password="x")
+        self.awa = Client.objects.create(nom="Awa", user=user)
+        self.riz = Produit.objects.create(nom="Riz", categorie=Categorie.objects.create(nom="Céréales"),
+                                          prix_vente=1000, stock_initial=100)
+        self.ab = self.abonnement(self.awa)
+        self.client.force_login(user)
+
+    def abonnement(self, client):
+        ab = Abonnement.objects.create(client=client, frequence="mensuel", jour_mois=10, commune="ratoma", adresse="Kipé",
+                                       prochaine_livraison=timezone.localdate() + timedelta(days=9))
+        LigneAbonnement.objects.create(abonnement=ab, produit=self.riz, quantite=2)
+        Abonnement.objects.filter(pk=ab.pk).update(date_creation=self.a(2026, 1, 5))
+        ab.refresh_from_db()
+        return ab
+
+    def a(self, *jour):
+        return timezone.make_aware(datetime(*jour, 12))
+
+    def commande(self, jour, paye=False, statut=Commande.CONFIRMEE):
+        c = Commande.objects.create(client=self.awa, abonnement=self.ab, statut=statut, date_livraison=jour)
+        LigneCommande.objects.create(commande=c, produit=self.riz, quantite=2, prix_unitaire=1000)
+        f = Facture.objects.create(commande=c)
+        if paye:
+            Paiement.objects.create(facture=f, montant=2000, mode="orange_money", statut=Paiement.CONFIRME)
+        return c
+
+    def mois(self):
+        return {m["mois"]: (m["resume"], [l["titre"] for l in m["lignes"]]) for m in historique(self.ab)}
+
+    def test_classement_par_mois(self):
+        self.commande(date(2026, 1, 10), paye=True)
+        c = self.commande(date(2026, 2, 10))
+        self.ab.evenements.create(type=Ev.SAUT, date=self.a(2026, 2, 20), date_livraison=date(2026, 3, 10))
+        self.ab.evenements.create(type=Ev.PAUSE, date=self.a(2026, 4, 2))
+        self.ab.evenements.create(type=Ev.REPRISE, date=self.a(2026, 6, 3))
+        m = self.mois()
+        self.assertEqual(list(m), [date(2026, n, 1) for n in (6, 5, 4, 3, 2, 1)])
+        self.assertEqual(m[date(2026, 1, 1)][0], [("1 payée", "success")])
+        self.assertEqual(m[date(2026, 2, 1)], ([("1 à payer", "danger")], [f"Commande {c.numero}"]))
+        self.assertEqual(m[date(2026, 3, 1)], ([("1 sautée", "warning")], ["Livraison sautée"]))     # mois de la livraison
+        self.assertEqual(m[date(2026, 5, 1)], ([("En pause", "secondary")], ["En pause tout le mois"]))
+        self.assertEqual(m[date(2026, 6, 1)][1], ["Repris"])
+
+    def test_pause_en_cours_et_fin_d_annee(self):
+        self.ab.evenements.create(type=Ev.PAUSE, date=self.a(2026, 11, 2))
+        with patch("ventes.historique.timezone.localdate", side_effect=lambda d=None: d.date() if d else date(2027, 2, 1)):
+            m = self.mois()
+        self.assertEqual(list(m)[:4], [date(2027, 2, 1), date(2027, 1, 1), date(2026, 12, 1), date(2026, 11, 1)])
+
+    def test_actions_enregistrees_une_seule_fois(self):
+        for action in ("sauter", "pause", "pause", "sauter", "reprendre", "reprendre", "resilier", "resilier"):
+            self.client.post(reverse("abonnement_action", args=[self.ab.pk, action]))
+        self.assertEqual(list(self.ab.evenements.values_list("type", flat=True)),
+                         [Ev.SAUT, Ev.PAUSE, Ev.REPRISE, Ev.RESILIATION])
+
+    def test_modification_enregistree(self):
+        self.client.post(reverse("abonnement_modifier", args=[self.ab.pk]), {"adresse": "Nongo"})
+        self.assertEqual(self.ab.evenements.get().detail, "Adresse : Kipé → Nongo")
+
+    def test_page_factures_et_abonnement_resilie(self):
+        c = self.commande(date(2026, 2, 10))
+        self.commande(date(2026, 3, 10), paye=True)
+        autre = self.abonnement(Client.objects.create(nom="Autre"))
+        for statut in (Abonnement.ACTIF, Abonnement.RESILIE):
+            Abonnement.objects.filter(pk=self.ab.pk).update(statut=statut)
+            r = self.client.get(reverse("mes_abonnements"))
+            for texte in ("Février 2026", "Mars 2026", c.facture.numero, reverse("client_payer", args=[c.pk]), "payée le"):
+                self.assertContains(r, texte)
+            self.assertNotContains(r, f"histo-{autre.pk}")
+
+    def test_nombre_de_requetes_constant(self):
+        url = reverse("mes_abonnements")
+        self.client.get(url)
+        self.commande(date(2026, 1, 10), paye=True)
+        with CaptureQueriesContext(connection) as une:
+            self.client.get(url)
+        for n in range(2, 7):
+            self.commande(date(2026, n, 10), paye=True)
+        with self.assertNumQueries(len(une)):
+            self.client.get(url)
+
+    def test_reprise_des_anciennes_notifications(self):
+        U = get_user_model()
+        for n in "ab":
+            U.objects.create_user(n, password="x", is_staff=True)
+        texte = f"Awa · abonnement #{self.ab.pk} (x) · "
+        Notification.aux_admins("Livraison d'abonnement sautée", texte + "livraison du 10/03/2026 sautée, la suivante est le 10/04/2026")
+        Notification.aux_admins("Abonnement mis en pause", texte + "aucune")
+        Notification.aux_admins("Abonnement mis en pause", "Awa · abonnement #999999 (x) · supprimé")
+        import_module("ventes.migrations.0009_reprise_historique").reprendre(apps, None)
+        self.assertEqual(list(self.ab.evenements.values_list("type", "date_livraison")),
+                         [(Ev.SAUT, date(2026, 3, 10)), (Ev.PAUSE, None)])
+
+
+class EmailsClientTests(TestCase):
+    def setUp(self):
+        U = get_user_model()
+        self.user = U.objects.create_user("awa", password="x")
+        self.awa = Client.objects.create(nom="Awa", user=self.user, email="awa@test.gn")
+        cat = Categorie.objects.create(nom="Céréales")
+        self.riz, self.mil = [Produit.objects.create(nom=n, categorie=cat, prix_vente=1000, stock_initial=100)
+                              for n in ("Riz", "Mil")]
+        self.client.force_login(U.objects.create_user("chef", password="x", is_staff=True))
+        self.cmd = Commande.objects.create(client=self.awa, statut=Commande.CONFIRMEE, adresse_livraison="Kipé")
+        self.ligne = LigneCommande.objects.create(commande=self.cmd, produit=self.riz, quantite=2, prix_unitaire=1000)
+
+    def emails(self, nom, *args, **donnees):
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse(nom, args=args), donnees)
+        self.assertTrue(all(m.to == ["awa@test.gn"] for m in mail.outbox))
+        return [m.subject.removeprefix("[Azirate] ") for m in mail.outbox]
+
+    def formulaire(self, ligne=None, quantite="2", **donnees):
+        return {"client": self.awa.pk, "date": self.cmd.date.isoformat(), "statut": Commande.CONFIRMEE,
+                "adresse_livraison": "Kipé", "notes": "", "lignes-TOTAL_FORMS": "1",
+                "lignes-INITIAL_FORMS": "1" if ligne else "0", "lignes-MIN_NUM_FORMS": "1", "lignes-MAX_NUM_FORMS": "1000",
+                "lignes-0-id": ligne.pk if ligne else "", "lignes-0-produit": self.riz.pk, "lignes-0-quantite": quantite,
+                "lignes-0-prix_unitaire": "1000", **donnees}
+
+    def test_changements_de_statut(self):
+        n = self.cmd.numero
+        for statut, titre in (("en_preparation", f"Votre commande {n} est en préparation"),
+                              ("en_livraison", f"Votre commande {n} est en route"), ("livree", f"Votre commande {n} a été livrée"),
+                              ("livree", None), ("annulee", f"Votre commande {n} a été annulée")):
+            self.assertEqual(self.emails("commande_statut", self.cmd.pk, statut=statut), [titre] if titre else [])
+        self.assertEqual(self.emails("commande_rembourse", self.cmd.pk), [f"Remboursement effectué – {n}"])
+        self.assertEqual(self.emails("commande_rembourse", self.cmd.pk), [])
+        self.assertEqual(self.user.notifications.count(), 5)
+
+    def test_creation_et_modification(self):
+        [titre] = self.emails("commande_create", **self.formulaire())
+        self.assertRegex(titre, r"^Nouvelle commande CMD-")
+        self.assertEqual(self.emails("commande_update", self.cmd.pk, **self.formulaire(self.ligne)), [])     # rien n'a changé
+        self.assertEqual(self.emails("commande_update", self.cmd.pk, **self.formulaire(self.ligne, "5", adresse_livraison="Nongo")),
+                         [f"Votre commande {self.cmd.numero} a été modifiée"])
+        for texte in ("Bonjour Awa,", "Riz : 2 kg à 1 000 GNF → 5 kg à 1 000 GNF", "Adresse de livraison : Kipé → Nongo",
+                      "Total : 2 000 GNF → 5 000 GNF", reverse("client_commande", args=[self.cmd.pk])):
+            self.assertIn(texte, mail.outbox[0].body)
+
+    def test_statut_change_dans_le_formulaire(self):
+        """Même effet que le bouton de statut : facture créée, puis remboursement prévu à l'annulation."""
+        self.assertEqual(self.emails("commande_update", self.cmd.pk, **self.formulaire(self.ligne, statut="en_preparation")),
+                         [f"Votre commande {self.cmd.numero} est en préparation"])
+        facture = Facture.objects.get(commande=self.cmd)
+        Paiement.objects.create(facture=facture, montant=2000)
+        self.assertEqual(self.emails("commande_update", self.cmd.pk, **self.formulaire(self.ligne, statut="annulee")),
+                         [f"Votre commande {self.cmd.numero} a été annulée"])
+        self.cmd.refresh_from_db()
+        self.assertEqual((self.cmd.statut, self.cmd.montant_a_rembourser), ("annulee", 2000))
+
+    def test_facture_et_paiements(self):
+        [titre] = self.emails("commande_facturer", self.cmd.pk)
+        f = Facture.objects.get()
+        self.assertEqual(titre, f"Facture {f.numero} disponible")
+        n, base = self.cmd.numero, {"facture": f.pk, "date": "2026-12-30", "mode": "especes", "reference": ""}
+        self.assertEqual(self.emails("paiement_create", **base, montant="500", statut="confirme"), [f"Paiement enregistré – {n}"])
+        self.assertIn("Reste à payer : 1 500 GNF", mail.outbox[0].body)
+        p = Paiement.objects.get()
+        self.assertEqual(self.emails("paiement_update", p.pk, **base | {"reference": "R1"}, montant="500", statut="confirme"), [])
+        self.assertEqual(self.emails("paiement_update", p.pk, **base, montant="2000", statut="confirme"), [f"Paiement enregistré – {n}"])
+        self.assertIn("entièrement payée", mail.outbox[0].body)
+        self.assertEqual(self.emails("paiement_delete", p.pk), [f"Paiement retiré – {n}"])
+        self.assertEqual(self.emails("commande_delete", self.cmd.pk), [])           # refusé : la commande a une facture
+        self.assertEqual(self.emails("facture_delete", f.pk), [f"Facture {f.numero} supprimée"])
+        self.assertEqual(self.emails("commande_delete", self.cmd.pk), [f"Votre commande {n} a été supprimée"])
+
+    def test_abonnement_gere_par_le_personnel(self):
+        ab = Abonnement.objects.create(client=self.awa, commune="ratoma", adresse="Kipé",
+                                       prochaine_livraison=timezone.localdate() + timedelta(days=9))
+        for action, titre in (("pause", "mis en pause"), ("reprendre", "repris"), ("resilier", "résilié")):
+            self.assertEqual(self.emails("abonnement_gerer", ab.pk, action), [f"Votre abonnement a été {titre}"])
+
+    def test_client_sans_compte_ou_sans_email(self):
+        Client.objects.filter(pk=self.awa.pk).update(user=None)
+        self.assertEqual(len(self.emails("commande_statut", self.cmd.pk, statut="en_preparation")), 1)
+        self.assertNotIn("http", mail.outbox[0].body)
+        Client.objects.filter(pk=self.awa.pk).update(email="")
+        self.assertEqual(self.emails("commande_statut", self.cmd.pk, statut="livree"), [])

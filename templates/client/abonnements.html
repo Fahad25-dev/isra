@@ -37,6 +37,7 @@
     {% endif %}
     <button class="btn btn-sm btn-outline-success" type="button" data-bs-toggle="collapse" data-bs-target="#modif-{{ a.pk }}"><i class="bi bi-pencil"></i> Modifier</button>
     {% if produits %}<button class="btn btn-sm btn-outline-success" type="button" data-bs-toggle="modal" data-bs-target="#modal-produits" data-form="form-abo-{{ a.pk }}"><i class="bi bi-plus-lg"></i> Ajouter des produits</button>{% endif %}
+    <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#histo-{{ a.pk }}" aria-expanded="false" aria-controls="histo-{{ a.pk }}"><i class="bi bi-clock-history"></i> Historique et factures</button>
     <form method="post" action="{% url 'abonnement_action' a.pk 'resilier' %}" onsubmit="return confirm('Résilier cet abonnement ? Les commandes déjà créées restent valables.')">{% csrf_token %}<button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-circle"></i> Résilier</button></form>
   </div>
 
@@ -69,10 +70,7 @@
     </form>
   </div>
 
-  {% with cmds=a.commandes.all|slice:":3" %}{% if cmds %}
-  <div class="small text-muted mt-3">Dernières commandes :
-    {% for c in a.commandes.all|slice:":3" %}<a href="{% url 'client_commande' c.pk %}" class="ms-1">{{ c.numero }}</a> <span class="badge badge-soft badge-soft-{{ c.statut|statut_badge }}">{{ c.get_statut_display }}</span>{% endfor %}
-  </div>{% endif %}{% endwith %}
+  <div class="collapse" id="histo-{{ a.pk }}">{% include "client/_historique_abonnement.html" %}</div>
 </div></div>
 {% empty %}
 <div class="card"><div class="card-body text-center py-5">
@@ -82,7 +80,19 @@
   <a href="{% url 'boutique' %}" class="btn btn-success"><i class="bi bi-shop"></i> Aller à la boutique</a>
 </div></div>
 {% endfor %}
-{% if nb_resilies %}<p class="small text-muted">{{ nb_resilies }} abonnement(s) résilié(s).</p>{% endif %}
+{% if resilies %}
+<h5 class="fw-bold mt-4 mb-3">Abonnements résiliés</h5>
+{% for a in resilies %}
+<div class="card mb-3"><div class="card-body">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div><span class="fw-semibold">{{ a.libelle_rythme }}</span> <span class="badge badge-soft badge-soft-secondary">Résilié</span>
+      <div class="small text-muted">{% for l in a.lignes.all %}{{ l.produit.nom }} × {{ l.quantite|qty }} {{ l.produit.unite }}{% if not forloop.last %}, {% endif %}{% endfor %}</div></div>
+    <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#histo-{{ a.pk }}" aria-expanded="false" aria-controls="histo-{{ a.pk }}"><i class="bi bi-clock-history"></i> Historique et factures</button>
+  </div>
+  <div class="collapse" id="histo-{{ a.pk }}">{% include "client/_historique_abonnement.html" %}</div>
+</div></div>
+{% endfor %}
+{% endif %}
 
 {% if abonnements and produits %}
 {# Fenêtre commune à tous les abonnements : ses champs sont rattachés au formulaire de celui choisi (voir le script). #}
@@ -130,6 +140,14 @@ document.querySelectorAll('.form-abonnement').forEach(f => {
   const maj = () => { f.querySelector('.champ-hebdo').classList.toggle('d-none', s.value !== 'hebdo'); f.querySelector('.champ-mensuel').classList.toggle('d-none', s.value !== 'mensuel'); };
   s.addEventListener('change', maj); maj();
 });
+
+// Historique : filtre par type, les mois sans ligne visible sont masqués
+document.querySelectorAll('.historique-abo').forEach(h => h.querySelectorAll('[data-filtre]').forEach(b => b.addEventListener('click', () => {
+  h.querySelectorAll('[data-filtre]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', x === b); });
+  h.querySelectorAll('.ligne-historique').forEach(l => l.classList.toggle('d-none', !!b.dataset.filtre && l.dataset.categorie !== b.dataset.filtre));
+  h.querySelectorAll('section').forEach(m => m.classList.toggle('d-none', !m.querySelector('.ligne-historique:not(.d-none)')));
+  h.querySelector('.historique-vide').classList.toggle('d-none', !!h.querySelector('section:not(.d-none)'));
+})));
 
 // Fenêtre « Ajouter des produits » : les champs ajout_<id> cochés partent avec le formulaire de l'abonnement choisi
 (() => {

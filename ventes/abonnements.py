@@ -18,7 +18,8 @@ from django.views.decorators.http import require_POST
 
 from . import livraison
 from .acces import staff_required
-from .models import (Abonnement, Commande, Facture, LigneAbonnement, LigneCommande, Notification, Produit,
+from .historique import FILTRES, PRECHARGER, historique
+from .models import (Abonnement, Commande, EvenementAbonnement as Ev, Facture, LigneAbonnement, LigneCommande, Notification, Produit,
                      promotions_actives)
 
 
@@ -72,6 +73,7 @@ def _creer_commande(ab):
                                f"Aucun produit de votre abonnement n'est disponible pour le "
                                f"{ab.prochaine_livraison:%d/%m}. Nous passons à la livraison suivante.",
                                reverse("mes_abonnements"), "refus")
+        ab.evenements.create(type=Ev.IMPOSSIBLE, date_livraison=ab.prochaine_livraison, detail=", ".join(absents))
         Notification.aux_admins("Livraison d'abonnement impossible",
                                 f"{ab.client.nom} · aucun produit disponible pour le {ab.prochaine_livraison:%d/%m} : "
                                 f"{', '.join(absents)}", reverse("abonnement_list"), "refus", client=ab.client)
@@ -174,10 +176,12 @@ def mes_abonnements(request):
         messages.info(request, "Les abonnements sont réservés aux comptes clients.")
         return redirect("dashboard" if request.user.is_staff else "boutique")
     generer_sans_bloquer()
-    abos = client.abonnements.exclude(statut=Abonnement.RESILIE).prefetch_related("lignes__produit__categorie")
-    anciens = client.abonnements.filter(statut=Abonnement.RESILIE).count()
+    tous = list(client.abonnements.prefetch_related("lignes__produit__categorie", *PRECHARGER))
+    for a in tous:
+        a.historique = historique(a)
     return render(request, "client/abonnements.html", {
-        "abonnements": abos, "nb_resilies": anciens, "frequences": Abonnement.FREQUENCES, "jours": Abonnement.JOURS,
+        "abonnements": [a for a in tous if a.statut != Abonnement.RESILIE],
+        "resilies": [a for a in tous if a.statut == Abonnement.RESILIE], "filtres_historique": FILTRES, "frequences": Abonnement.FREQUENCES, "jours": Abonnement.JOURS,
         "jours_mois": range(1, 29), "creneaux": livraison.CRENEAUX, "communes": livraison.COMMUNES,
         "produits": Produit.avec_stock().filter(actif=True).order_by("categorie__nom", "nom"),
     })
@@ -195,8 +199,11 @@ def abonnement_action(request, pk, action):
     if not ab or ab.statut == Abonnement.RESILIE:
         return redirect("mes_abonnements")
     avis = None                                   # (titre, précision, type) pour les administrateurs
+    if action != "resilier" and ab.statut != (Abonnement.PAUSE if action == "reprendre" else Abonnement.ACTIF):
+        return redirect("mes_abonnements")        # déjà fait (double clic, page ancienne)
     if action == "pause":
         ab.statut = Abonnement.PAUSE
+        ab.evenements.create(type=Ev.PAUSE)
         avis = ("Abonnement mis en pause", "aucune nouvelle commande ne sera créée", "refus")
         messages.success(request, "Abonnement mis en pause : aucune nouvelle commande ne sera créée.")
     elif action == "reprendre":
@@ -205,16 +212,19 @@ def abonnement_action(request, pk, action):
         if ab.prochaine_livraison < demain:
             ab.prochaine_livraison = ab.date_suivante(timezone.localdate())
         messages.success(request, f"Abonnement repris : prochaine livraison le {ab.prochaine_livraison:%d/%m/%Y}.")
+        ab.evenements.create(type=Ev.REPRISE)
         avis = ("Abonnement repris", f"prochaine livraison le {ab.prochaine_livraison:%d/%m/%Y}", "validation")
     elif action == "sauter":
         sautee = ab.prochaine_livraison
         ab.prochaine_livraison = ab.date_suivante(sautee)
+        ab.evenements.create(type=Ev.SAUT, date_livraison=sautee)
         avis = ("Livraison d'abonnement sautée",
                 f"livraison du {sautee:%d/%m/%Y} sautée, la suivante est le {ab.prochaine_livraison:%d/%m/%Y}", "info")
         messages.success(request, f"Livraison sautée : la suivante aura lieu le {ab.prochaine_livraison:%d/%m/%Y}.")
     elif action == "resilier":
         ab.statut = Abonnement.RESILIE
         messages.success(request, "Abonnement résilié. Les commandes déjà créées restent visibles dans vos commandes.")
+        ab.evenements.create(type=Ev.RESILIATION)
         avis = ("Abonnement résilié", "les commandes déjà créées restent valables", "refus")
     ab.save()
     if avis:
@@ -326,8 +336,10 @@ def abonnement_modifier(request, pk):
     ab.save()
     changements = _changements(avant, _etat(Abonnement.objects.get(pk=ab.pk)))
     if ab.statut == Abonnement.RESILIE:
+        ab.evenements.create(type=Ev.RESILIATION, detail="tous les produits ont été retirés")
         _prevenir_admins(ab, "Abonnement résilié", "le client a retiré tous les produits", "refus")
     elif changements:
+        ab.evenements.create(type=Ev.MODIFICATION, detail=" ; ".join(c.removeprefix("  - ") for c in changements))
         _prevenir_admins(ab, "Abonnement modifié", f"prochaine livraison le {ab.prochaine_livraison:%d/%m/%Y}", "info",
                          ["Changements", *changements])
     if not erreurs and ab.statut != Abonnement.RESILIE:
@@ -380,6 +392,8 @@ def abonnement_gerer(request, pk, action):
     else:
         return redirect("abonnement_list")
     ab.save()
+    ab.evenements.create(type={"pause": Ev.PAUSE, "reprendre": Ev.REPRISE, "resilier": Ev.RESILIATION}[action],
+                         detail="par Azirate")
     Notification.au_client(ab.client, f"Votre abonnement a été {titres[action]}",
                            f"Abonnement #{ab.pk} · {ab.libelle_rythme.lower()}", reverse("mes_abonnements"),
                            "refus" if action == "resilier" else "info")

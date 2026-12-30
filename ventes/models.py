@@ -216,6 +216,15 @@ class Client(models.Model):
     def get_absolute_url(self):
         return reverse("client_detail", args=[self.pk])
 
+    @property
+    def adresse_email(self):
+        return self.email or (self.user.email if self.user_id else "")
+
+    @property
+    def joignable(self):
+        """Peut recevoir une notification : cloche du site ou email."""
+        return bool(self.user_id or self.adresse_email)
+
 
 class Fournisseur(models.Model):
     nom = models.CharField("Nom / Coopérative", max_length=150)
@@ -449,9 +458,14 @@ class Notification(models.Model):
         envoyer_aux_admins(admins, titre, message, lien, client, details)
 
     @classmethod
-    def au_client(cls, client, titre, message="", lien="", type="info"):
-        if client and client.user_id:
-            cls.objects.create(destinataire_id=client.user_id, titre=titre, message=message, lien=lien, type=type)
+    def au_client(cls, client, titre, message="", lien="", type="info", details=()):
+        """Cloche (si le client a un compte) + email. « details » complète seulement l'email."""
+        from .courriels import envoyer_au_client
+        if not client:
+            return
+        if client.user_id:
+            cls.objects.create(destinataire_id=client.user_id, titre=titre[:150], message=message[:255], lien=lien, type=type)
+        envoyer_au_client(client, titre, message, lien, details)
 
 
 class Promotion(models.Model):
@@ -571,6 +585,27 @@ class Abonnement(models.Model):
             if mois > 12:
                 annee, mois = annee + 1, 1
         return date(annee, mois, self.jour_mois)
+
+
+class EvenementAbonnement(models.Model):
+    """Ce qui arrive à un abonnement en dehors des commandes : affiché dans son historique."""
+    SAUT, PAUSE, REPRISE, MODIFICATION, IMPOSSIBLE, RESILIATION = (
+        "saut", "pause", "reprise", "modification", "impossible", "resiliation")
+    TYPES = [(SAUT, "Livraison sautée"), (PAUSE, "Mise en pause"), (REPRISE, "Reprise"),
+             (MODIFICATION, "Modification"), (IMPOSSIBLE, "Livraison impossible"), (RESILIATION, "Résiliation")]
+    abonnement = models.ForeignKey(Abonnement, on_delete=models.CASCADE, related_name="evenements")
+    type = models.CharField("Type", max_length=20, choices=TYPES)
+    date = models.DateTimeField("Date", default=timezone.now)
+    date_livraison = models.DateField("Livraison concernée", null=True, blank=True)
+    detail = models.TextField("Détail", blank=True)
+
+    class Meta:
+        ordering = ["date", "id"]
+        verbose_name = "Événement d'abonnement"
+        verbose_name_plural = "Événements d'abonnement"
+
+    def __str__(self):
+        return f"{self.get_type_display()} · abonnement #{self.abonnement_id}"
 
 
 class LigneAbonnement(models.Model):

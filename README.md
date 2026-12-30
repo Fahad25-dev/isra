@@ -59,7 +59,7 @@ Créés par `seed_demo` — **à changer avant toute mise en ligne** :
 
 - Au panier, « Recevoir ce panier régulièrement » propose une livraison **chaque semaine** (jour au choix) ou **chaque mois** (jour 1 à 28).
 - Chaque commande est créée **2 jours avant la livraison**, au prix du moment, promotions comprises. Le client et l'admin sont notifiés.
-- **Côté client** (« Mes abonnements ») : modifier le rythme, le créneau, l'adresse ou les quantités ; ajouter des produits (fenêtre de sélection) ou en retirer ; sauter une livraison ; mettre en pause ; résilier.
+- **Côté client** (« Mes abonnements ») : modifier le rythme, le créneau, l'adresse ou les quantités ; ajouter des produits (fenêtre de sélection) ou en retirer ; sauter une livraison ; mettre en pause ; résilier. Le bouton « Historique et factures » montre, mois par mois, les factures (payées ou à payer), les livraisons sautées, les pauses et les changements, avec des filtres ; il reste visible pour les abonnements résiliés.
 - **Côté admin** (Ventes → Abonnements) : liste, filtres, pause, reprise, résiliation, et un bouton « Générer les commandes à venir ».
 - La création des commandes est lancée à chaque ouverture du tableau de bord, du profil client et des pages d'abonnements. En production, planifiez-la aussi chaque jour :
 
@@ -87,6 +87,10 @@ Le menu **« Profil »** (`/mon-compte/profil/`) permet au client de changer à 
 ## Connexion
 
 Pas de page de connexion séparée : `/connexion/` ouvre une fenêtre sur la boutique. Le personnel arrive ensuite dans la gestion (ou sur la page demandée), le client reste sur le site.
+
+## Emails aux clients
+
+Chaque notification du client part aussi par email. Pour les actions du personnel : commande créée, modifiée (avec le détail), supprimée, changement de statut, annulation et remboursement ; facture créée, modifiée ou supprimée ; paiement enregistré, modifié, vérifié ou retiré ; abonnement mis en pause, repris ou résilié. Un client sans compte en ligne reçoit l'email si sa fiche a une adresse. Les changements faits dans `/admin/` (administration Django) ne préviennent pas le client.
 
 ## Emails aux administrateurs
 

@@ -237,7 +237,11 @@ class CrudDelete(CrudMixin, generic.DeleteView):
                                          "(produits, commandes, factures…).")
             return redirect(self.get_success_url())
         messages.success(self.request, f"{self.titre_singulier} supprimé(e).")
+        self.apres_suppression()
         return redirect(self.get_success_url())
+
+    def apres_suppression(self):
+        """À compléter pour prévenir le client."""
 
 
 def choix_categories():
@@ -424,6 +428,44 @@ class ApproUpdate(ApproMixin, CrudUpdate): pass
 class ApproDelete(ApproMixin, CrudDelete): pass
 
 
+# ---- Notifications au client pour les actions du personnel
+def _gnf(v):
+    return f"{v:,.0f} GNF".replace(",", " ")
+
+
+def _prevenir(cmd, titre, message, type_="info", details=(), lien=None):
+    Notification.au_client(cmd.client, titre, message, lien or reverse("client_commande", args=[cmd.pk]), type_, details)
+
+
+def _prevenir_paiement(p):
+    cmd = p.facture.commande
+    titre, type_ = {
+        Paiement.CONFIRME: (f"Paiement enregistré – {cmd.numero}", "validation"),
+        Paiement.EN_VERIFICATION: (f"Paiement en vérification – {cmd.numero}", "paiement"),
+        Paiement.REJETE: (f"Paiement non reçu – {cmd.numero}", "refus"),
+    }[p.statut]
+    reste = Facture.objects.get(pk=p.facture_id).reste_a_payer
+    _prevenir(cmd, titre, f"{_gnf(p.montant)} ({p.get_mode_display()}). "
+              + (f"Reste à payer : {_gnf(reste)}." if reste > 0 else "Votre commande est entièrement payée. Merci !"), type_)
+
+
+def _prevenir_facture(f):
+    echeance = f" à payer avant le {f.date_echeance:%d/%m/%Y}" if f.date_echeance else ""
+    _prevenir(f.commande, f"Facture {f.numero} disponible", f"Commande {f.commande.numero} : {_gnf(f.montant_total)}{echeance}.",
+              "paiement")
+
+
+def _etat_commande(pk):
+    """Photo de la commande, pour dire au client ce qui a changé (le statut a sa propre notification)."""
+    cmd = Commande.objects.prefetch_related("lignes__produit").get(pk=pk)
+    etat = {"Date": f"{cmd.date:%d/%m/%Y}", "Adresse de livraison": cmd.adresse_livraison or "—", "Note": cmd.notes or "—"}
+    for l in cmd.lignes.all():
+        texte = f"{l.quantite.normalize():f} {l.produit.unite} à {_gnf(l.prix_unitaire)}"
+        etat[l.produit.nom] = f"{etat[l.produit.nom]} + {texte}" if l.produit.nom in etat else texte
+    etat["Total"] = _gnf(cmd.total)
+    return etat
+
+
 # ---- Paiements
 class PaiementMixin:
     model, form_class = Paiement, forms.PaiementForm
@@ -447,12 +489,28 @@ class PaiementCreate(PaiementMixin, CrudCreate):
             init.update(facture=f, montant=f.reste_a_payer)
         return init
 
+    def form_valid(self, form):
+        reponse = super().form_valid(form)
+        _prevenir_paiement(self.object)
+        return reponse
+
     def get_success_url(self):
         return self.object.facture.get_absolute_url()
 
 
-class PaiementUpdate(PaiementMixin, CrudUpdate): pass
-class PaiementDelete(PaiementMixin, CrudDelete): pass
+class PaiementUpdate(PaiementMixin, CrudUpdate):
+    def form_valid(self, form):
+        reponse = super().form_valid(form)
+        if {"facture", "montant", "mode", "statut"} & set(form.changed_data):
+            _prevenir_paiement(self.object)
+        return reponse
+
+
+class PaiementDelete(PaiementMixin, CrudDelete):
+    def apres_suppression(self):
+        cmd = self.object.facture.commande
+        _prevenir(cmd, f"Paiement retiré – {cmd.numero}",
+                  f"Le paiement de {_gnf(self.object.montant)} a été retiré de votre facture. Contactez-nous si besoin.", "refus")
 
 
 # ---- Commandes
@@ -481,7 +539,10 @@ class CommandeList(CommandeMixin, CrudList):
         return ctx
 
 
-class CommandeDelete(CommandeMixin, CrudDelete): pass
+class CommandeDelete(CommandeMixin, CrudDelete):
+    def apres_suppression(self):
+        _prevenir(self.object, f"Votre commande {self.object.numero} a été supprimée",
+                  "Contactez-nous pour plus d'informations.", "refus", lien=reverse("mes_commandes"))
 
 
 class CommandeFormView(StaffRequiredMixin, generic.View):
@@ -500,18 +561,39 @@ class CommandeFormView(StaffRequiredMixin, generic.View):
 
     def post(self, request, pk=None):
         objet = get_object_or_404(Commande, pk=pk) if pk else Commande()
+        ancien_statut, ancien_client = objet.statut, objet.client_id
+        avant = _etat_commande(pk) if pk else None
         form = forms.CommandeForm(request.POST, instance=objet)
         formset = forms.LigneFormSet(request.POST, instance=objet)
         if form.is_valid() and formset.is_valid():
+            nouveau_statut = form.cleaned_data["statut"]
             with transaction.atomic():
+                if pk:
+                    objet.statut = ancien_statut     # changé ensuite par changer_statut (facture, remboursement, avis)
                 cmd = form.save()
                 formset.instance = cmd
                 formset.save()
                 if hasattr(cmd, "facture"):
                     cmd.facture.maj_statut()
+                self.prevenir(cmd, avant if cmd.client_id == ancien_client else None)
+                if pk and nouveau_statut != ancien_statut:
+                    changer_statut(Commande.objects.get(pk=cmd.pk), nouveau_statut)
             messages.success(request, f"Commande {cmd.numero} enregistrée.")
             return redirect(cmd)
         return self.rendu(request, form, formset, objet)
+
+    @staticmethod
+    def prevenir(cmd, avant):
+        """« avant » est vide pour une nouvelle commande (ou une commande attribuée à un autre client)."""
+        from .abonnements import _changements
+        apres = _etat_commande(cmd.pk)
+        if avant is None:
+            _prevenir(cmd, f"Nouvelle commande {cmd.numero}",
+                      f"Azirate a enregistré une commande pour vous : {apres['Total']} ({cmd.get_statut_display().lower()}).",
+                      "commande", [f"  - {cle} : {valeur}" for cle, valeur in apres.items()])
+        elif avant != apres:
+            _prevenir(cmd, f"Votre commande {cmd.numero} a été modifiée", f"Nouveau total : {apres['Total']}.", "info",
+                      ["Changements", *_changements(avant, apres)])
 
 
 class CommandeDetail(StaffRequiredMixin, generic.DetailView):
@@ -568,7 +650,7 @@ def commande_statut(request, pk):
     if statut in dict(Commande.STATUTS):
         changer_statut(cmd, statut, request.POST.get("motif", "").strip())
         messages.success(request, f"Statut mis à jour : {cmd.get_statut_display()}."
-                         + (" Le client a été notifié." if cmd.client.user_id else ""))
+                         + (" Le client a été notifié." if cmd.client.joignable else ""))
     return redirect(cmd)
 
 
@@ -581,7 +663,7 @@ def commande_valider(request, pk):
         return redirect(cmd)
     changer_statut(cmd, Commande.CONFIRMEE)
     messages.success(request, f"Commande {cmd.numero} validée, facture {cmd.facture.numero} créée."
-                     + (" Le client a été notifié et peut payer." if cmd.client.user_id else ""))
+                     + (" Le client a été notifié et peut payer." if cmd.client.joignable else ""))
     return redirect(cmd)
 
 
@@ -590,7 +672,7 @@ def commande_valider(request, pk):
 def commande_refuser(request, pk):
     cmd = get_object_or_404(Commande, pk=pk)
     changer_statut(cmd, Commande.ANNULEE, request.POST.get("motif", "").strip())
-    messages.success(request, f"Commande {cmd.numero} refusée." + (" Le client a été notifié." if cmd.client.user_id else ""))
+    messages.success(request, f"Commande {cmd.numero} refusée." + (" Le client a été notifié." if cmd.client.joignable else ""))
     return redirect(cmd)
 
 
@@ -604,6 +686,7 @@ def commande_facturer(request, pk):
         messages.error(request, "Impossible de facturer une commande annulée.")
         return redirect(cmd)
     f = Facture.objects.create(commande=cmd, date_echeance=date.today() + timedelta(days=30))
+    _prevenir_facture(f)
     messages.success(request, f"Facture {f.numero} générée.")
     return redirect(f)
 
@@ -649,16 +732,34 @@ class FactureList(FactureMixin, CrudList):
 
 
 class FactureCreate(FactureMixin, CrudCreate):
+    def form_valid(self, form):
+        reponse = super().form_valid(form)
+        _prevenir_facture(self.object)
+        return reponse
+
     def get_success_url(self):
         return self.object.get_absolute_url()
 
 
 class FactureUpdate(FactureMixin, CrudUpdate):
+    def form_valid(self, form):
+        reponse = super().form_valid(form)
+        if form.changed_data:
+            f = self.object
+            echeance = f"{f.date_echeance:%d/%m/%Y}" if f.date_echeance else "non précisée"
+            _prevenir(f.commande, f"Facture {f.numero} modifiée",
+                      f"Commande {f.commande.numero} : {_gnf(f.montant_total)}, échéance {echeance}.", "paiement")
+        return reponse
+
     def get_success_url(self):
         return self.object.get_absolute_url()
 
 
-class FactureDelete(FactureMixin, CrudDelete): pass
+class FactureDelete(FactureMixin, CrudDelete):
+    def apres_suppression(self):
+        _prevenir(self.object.commande, f"Facture {self.object.numero} supprimée",
+                  f"La facture de votre commande {self.object.commande.numero} a été supprimée. Contactez-nous si besoin.",
+                  "refus")
 
 
 class FactureDetail(StaffRequiredMixin, generic.DetailView):
@@ -824,6 +925,8 @@ def promotion_masquer(request):
 def commande_rembourse(request, pk):
     """Marque le remboursement d'une commande annulée comme effectué."""
     cmd = get_object_or_404(Commande, pk=pk, statut=Commande.ANNULEE)
+    if cmd.rembourse:
+        return redirect(cmd)                       # déjà fait (double clic)
     cmd.rembourse = True
     cmd.save(update_fields=["rembourse"])
     Notification.au_client(cmd.client, f"Remboursement effectué – {cmd.numero}",

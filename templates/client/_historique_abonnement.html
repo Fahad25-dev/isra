@@ -1,0 +1,31 @@
+{% load ventes_extras %}
+<div class="historique-abo mt-3">
+  <div class="d-flex flex-wrap gap-1 mb-3" role="group" aria-label="Filtrer l'historique">
+    {% for cle, nom in filtres_historique %}<button type="button" class="chip {% if not cle %}active{% endif %}" data-filtre="{{ cle }}" aria-pressed="{% if cle %}false{% else %}true{% endif %}">{{ nom }}</button>{% endfor %}
+  </div>
+  <div class="historique-mois">
+  {% for m in a.historique %}
+    <section class="mb-3">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+        <h6 class="fw-bold mb-0">{{ m.mois|date:"F Y"|capfirst }}</h6>
+        {% for texte, couleur in m.resume %}<span class="badge badge-soft badge-soft-{{ couleur }}">{{ texte }}</span>{% endfor %}
+      </div>
+      {% for e in m.lignes %}
+      <div class="ligne-historique" data-categorie="{{ e.categorie }}">
+        <i class="bi {{ e.icone }} text-{{ e.couleur }}"></i>
+        <div class="flex-grow-1">
+          <div class="fw-semibold">{{ e.titre }}{% if e.etat %} <span class="badge badge-soft badge-soft-{{ e.couleur }}">{{ e.etat }}</span>{% endif %}</div>
+          <div class="text-muted">{% if e.jour %}{% if e.cmd %}Livraison du {% endif %}{{ e.jour|date:"d/m/Y" }}{% endif %}{% if e.facture %} · Facture {{ e.facture.numero }}{% endif %}{% if e.detail %}{% if e.jour %} · {% endif %}{{ e.detail }}{% endif %}</div>
+        </div>
+        {% if e.cmd %}
+        <span class="fw-bold text-nowrap">{{ e.cmd.total|money }}</span>
+        <a href="{% url 'client_commande' e.cmd.pk %}" class="btn btn-sm btn-outline-success"><i class="bi bi-receipt"></i> {% if e.facture %}Facture{% else %}Voir{% endif %}</a>
+        {% if e.payer %}<a href="{% url 'client_payer' e.cmd.pk %}" class="btn btn-sm btn-success">Payer</a>{% endif %}
+        {% endif %}
+      </div>
+      {% endfor %}
+    </section>
+  {% endfor %}
+  </div>
+  <p class="small text-muted mb-0 d-none historique-vide">Rien à afficher pour ce filtre.</p>
+</div>
