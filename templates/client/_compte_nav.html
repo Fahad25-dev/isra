@@ -1,0 +1,16 @@
+{# Bandeau et onglets communs aux pages du compte client #}
+{% if user.is_authenticated and user.client %}{% with u=request.resolver_match.url_name %}
+<section class="compte-bandeau no-print" aria-label="Mon compte">
+  <div class="compte-qui">
+    <span class="compte-initiale" aria-hidden="true">{{ user.client.nom|slice:":1"|upper }}</span>
+    <div><small>Mon compte</small><b>{{ user.client.nom }}</b></div>
+  </div>
+  <nav class="onglets-compte" aria-label="Pages du compte">
+    <a href="{% url 'mes_commandes' %}" {% if u == 'mes_commandes' %}class="active" aria-current="page"{% endif %}><i class="bi bi-bag-check"></i> Commandes</a>
+    <a href="{% url 'mes_partages' %}" {% if u == 'mes_partages' %}class="active" aria-current="page"{% endif %}><i class="bi bi-people"></i> Partages</a>
+    <a href="{% url 'mes_abonnements' %}" {% if u == 'mes_abonnements' %}class="active" aria-current="page"{% endif %}><i class="bi bi-arrow-repeat"></i> Abonnements</a>
+    <a href="{% url 'notifications' %}" {% if u == 'notifications' %}class="active" aria-current="page"{% endif %}><i class="bi bi-bell"></i> Notifications</a>
+    <a href="{% url 'mon_profil' %}" {% if u == 'mon_profil' %}class="active" aria-current="page"{% endif %}><i class="bi bi-person"></i> Profil</a>
+  </nav>
+</section>
+{% endwith %}{% endif %}

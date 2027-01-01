@@ -20,7 +20,7 @@
 
 <div class="row g-3">
   <div class="{% if objet %}col-xl-8{% else %}col-12{% endif %}" {% if not objet %}style="max-width:960px"{% endif %}>
-    <form method="post" class="card" novalidate>{% csrf_token %}
+    <form method="post" class="card carte-form" novalidate>{% csrf_token %}
       <div class="card-header"><i class="bi bi-person-lines-fill"></i> Informations du compte</div>
       <div class="card-body">
         {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
@@ -36,16 +36,12 @@
         <div class="row g-3">
           {% for f in form %}{% if f.name != 'role' and f.name != 'actif' %}
           <div class="col-md-6 {% if f.name == 'telephone' or f.name == 'ville' or f.name == 'type_client' %}champ-client{% endif %}">
-            <label class="form-label fw-semibold" for="{{ f.id_for_label }}">{{ f.label }}{% if f.field.required %} <span class="text-danger">*</span>{% endif %}</label>
-            {% if f.name == 'mot_de_passe' %}<div class="input-group">{{ f }}<button type="button" class="btn btn-outline-secondary" onclick="const i=this.previousElementSibling;i.type=i.type==='password'?'text':'password'" title="Afficher"><i class="bi bi-eye"></i></button></div>{% else %}{{ f }}{% endif %}
-            {% if f.help_text %}<div class="form-text">{{ f.help_text }}</div>{% endif %}
-            {% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+            {% include "ventes/_champ.html" %}
           </div>{% endif %}{% endfor %}
-          <div class="col-12"><div class="form-check form-switch">{{ form.actif }} <label class="form-check-label" for="{{ form.actif.id_for_label }}">{{ form.actif.label }}</label></div>
-            {% for e in form.actif.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+          <div class="col-12">{% include "ventes/_champ.html" with f=form.actif %}</div>
         </div>
       </div>
-      <div class="card-footer bg-white d-flex gap-2">
+      <div class="barre-actions">
         <button class="btn btn-success"><i class="bi bi-check-lg"></i> {% if objet %}Enregistrer{% else %}Créer le compte{% endif %}</button>
         <a href="{% url 'utilisateur_list' %}" class="btn btn-light">Annuler</a>
       </div>
@@ -56,9 +52,7 @@
   <div class="col-xl-4">
     <div class="card mb-3"><div class="card-header"><i class="bi bi-key"></i> Mot de passe</div><div class="card-body">
       <form method="post" action="{% url 'utilisateur_mot_de_passe' objet.pk %}">{% csrf_token %}
-        <label class="form-label small">{{ form_mdp.mot_de_passe.label }}</label>
-        {{ form_mdp.mot_de_passe }}
-        <div class="form-text mb-2">{{ form_mdp.mot_de_passe.help_text }}</div>
+        <div class="mb-3">{% include "ventes/_champ.html" with f=form_mdp.mot_de_passe %}</div>
         <button class="btn btn-outline-success w-100"><i class="bi bi-arrow-repeat"></i> Réinitialiser le mot de passe</button>
       </form>
     </div></div>

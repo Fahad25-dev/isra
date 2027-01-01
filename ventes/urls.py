@@ -4,6 +4,7 @@ from django.views.generic import RedirectView
 from . import abonnements as ab
 from . import client_views as c
 from . import mot_de_passe as mdp
+from . import partages as pa
 from . import utilisateurs as u
 from . import views as v
 
@@ -42,6 +43,10 @@ urlpatterns = [
     path("mon-compte/abonnements/creer/", ab.abonnement_creer, name="abonnement_creer"),
     path("mon-compte/abonnements/<int:pk>/modifier/", ab.abonnement_modifier, name="abonnement_modifier"),
     path("mon-compte/abonnements/<int:pk>/<str:action>/", ab.abonnement_action, name="abonnement_action"),
+    path("mon-compte/partages/", pa.mes_partages, name="mes_partages"),
+    path("mon-compte/partages/nouveau/<int:pk>/", pa.partage_creer, name="partage_creer"),
+    path("mon-compte/partages/<int:pk>/", pa.partage_accepter, name="partage_accepter"),
+    path("mon-compte/partages/<int:pk>/annuler/", pa.partage_annuler, name="partage_annuler"),
     path("notifications/", c.notifications, name="notifications"),
     path("notifications/<int:pk>/", c.notification_ouvrir, name="notification_ouvrir"),
     path("notifications/tout-lire/", c.notifications_tout_lire, name="notifications_tout_lire"),
@@ -63,6 +68,8 @@ urlpatterns = [
     path("abonnements/", ab.abonnement_list, name="abonnement_list"),
     path("abonnements/generer/", ab.abonnement_generer, name="abonnement_generer"),
     path("abonnements/<int:pk>/<str:action>/", ab.abonnement_gerer, name="abonnement_gerer"),
+    path("partages/", pa.partage_list, name="partage_list"),
+    path("partages/<int:pk>/annuler/", pa.partage_gerer_annuler, name="partage_gerer_annuler"),
     path("paiements/<int:pk>/verifier/", v.paiement_verifier, name="paiement_verifier"),
     *crud("categorie", v.CategorieList, v.CategorieCreate, v.CategorieUpdate, v.CategorieDelete, v.CategorieDetail),
     *crud("produit", v.ProduitList, v.ProduitCreate, v.ProduitUpdate, v.ProduitDelete, v.ProduitDetail),

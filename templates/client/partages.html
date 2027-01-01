@@ -1,0 +1,53 @@
+{% extends "client/base_client.html" %}{% load ventes_extras %}
+{% block title %}Achats partagés{% endblock %}
+{% block content %}
+{% include "client/_compte_nav.html" %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h3 class="page-titre"><i class="bi bi-people"></i> Achats partagés</h3>
+  <a href="{% url 'boutique' %}" class="btn btn-success"><i class="bi bi-plus-lg"></i> Choisir un produit</a>
+</div>
+<p class="text-muted small mb-4">Vous voulez moins que la quantité minimum ? Partagez-la avec un autre client. Chacun reçoit et paie sa part, sans connaître l'autre.</p>
+
+<h5 class="fw-bold mb-3">Parts à prendre</h5>
+<div class="row g-3 mb-4">
+{% for a in disponibles %}
+  <div class="col-md-6 col-xl-4"><div class="card h-100"><div class="card-body d-flex flex-column">
+    <div class="d-flex align-items-center gap-3 mb-3">
+      <div class="mini-vignette">
+        {% if a.produit.image %}<img src="{{ a.produit.image.url }}" alt="" loading="lazy">{% else %}{{ a.produit.emoji }}{% endif %}</div>
+      <div><div class="fw-bold">{{ a.produit.nom }}</div><div class="small text-muted">{{ a.prix_unitaire|money }} / {{ a.produit.unite }}</div></div>
+    </div>
+    <div class="progress mb-1" style="height:8px" role="progressbar" aria-label="Quantité déjà prise" aria-valuenow="{{ a.pourcentage }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-success" style="width:{{ a.pourcentage }}%"></div></div>
+    <div class="small text-muted mb-2">{{ a.quantite|qty }} sur {{ a.quantite_totale|qty }} {{ a.produit.unite }} déjà pris · expire dans {{ a.date_expiration|timeuntil }}</div>
+    <div class="mb-3">Votre part : <b>{{ a.quantite_restante|qty }} {{ a.produit.unite }}</b> · <b class="text-vert">{{ a.montant_restant|money }}</b></div>
+    <a href="{% url 'partage_accepter' a.pk %}" class="btn btn-success btn-sm mt-auto">Prendre cette part</a>
+  </div></div></div>
+{% empty %}<div class="col-12"><div class="card"><div class="card-body text-center text-muted py-4">Aucune part à prendre pour le moment.</div></div></div>
+{% endfor %}
+</div>
+
+<h5 class="fw-bold mb-3">Mes achats partagés</h5>
+<div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+  <thead><tr><th>Produit</th><th>Ma part</th><th class="text-end">Montant</th><th>Statut</th><th></th></tr></thead>
+  <tbody>
+  {% for m in miens %}{% with a=m.partage c=m.commande %}
+    <tr>
+      <td><span class="fw-semibold">{{ a.produit.nom }}</span><div class="small text-muted">{% if m.lance %}Demande lancée le {{ a.date_creation|date:"d/m/Y" }}{% else %}Part acceptée le {{ a.date_accord|date:"d/m/Y" }}{% endif %}</div></td>
+      <td>{{ m.quantite|qty }} {{ a.produit.unite }}<div class="small text-muted">sur {{ a.quantite_totale|qty }}</div></td>
+      <td class="text-end fw-semibold">{{ m.montant|money }}</td>
+      <td>{% if a.statut == 'ouvert' %}<span class="badge badge-soft badge-soft-warning">En recherche d'un client</span><div class="small text-muted">jusqu'au {{ a.date_expiration|date:"d/m à H:i" }}</div>
+        {% elif c.statut == 'annulee' %}<span class="badge badge-soft badge-soft-danger">Commande annulée</span>
+        {% else %}<span class="badge badge-soft badge-soft-{{ a.statut|statut_badge }}">{{ a.get_statut_display }}</span>{% endif %}</td>
+      <td class="text-end text-nowrap">
+        {% if a.statut == 'ouvert' %}
+          <form method="post" action="{% url 'partage_annuler' a.pk %}" class="d-inline" onsubmit="return confirm('Retirer cette demande ?')">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" style="width:auto;padding:0 .7rem">Retirer</button></form>
+        {% elif c %}
+          <a href="{% url 'client_commande' c.pk %}" class="btn btn-sm btn-outline-success" title="Voir la commande {{ c.numero }}"><i class="bi bi-receipt"></i></a>
+          {% if c.facture and c.facture.statut != 'payee' and c.statut != 'annulee' %}<a href="{% url 'client_payer' c.pk %}" class="btn btn-sm btn-success" style="width:auto;padding:0 .7rem">Payer ma part</a>{% endif %}
+        {% endif %}
+      </td>
+    </tr>
+  {% endwith %}{% empty %}<tr><td colspan="5" class="text-center text-muted py-4">Vous n'avez pas encore d'achat partagé.</td></tr>{% endfor %}
+  </tbody>
+</table></div></div>
+{% endblock %}

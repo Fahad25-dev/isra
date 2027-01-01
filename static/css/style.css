@@ -305,18 +305,7 @@ hr { border-color: var(--bord); opacity: 1; }
 
 /* ------------------------------------------------------------------ site client */
 .site-client { background: var(--fond); }
-.nav-client { position: sticky; top: 0; z-index: 1030; background: rgba(255, 255, 255, .88); backdrop-filter: saturate(180%) blur(14px); -webkit-backdrop-filter: saturate(180%) blur(14px); border-bottom: 1px solid var(--bord); height: 70px; display: flex; align-items: center; }
-.nav-client .marque { display: flex; align-items: center; gap: .6rem; font-weight: 800; font-size: 1.25rem; color: var(--texte); letter-spacing: -.03em; }
-.nav-client .marque .logo { width: 36px; height: 36px; border-radius: 11px; background: var(--degrade); color: #fff; display: grid; place-items: center; box-shadow: 0 6px 16px -4px rgba(60, 154, 63, .55); }
-.nav-client .liens { gap: .25rem; }
-.nav-client .liens a { white-space: nowrap; color: var(--texte-2); font-weight: 600; font-size: .88rem; padding: .5rem .8rem; border-radius: 10px; display: inline-flex; gap: .4rem; align-items: center; }
-.nav-client .liens a:hover { background: var(--bord-2); color: var(--texte); }
-.nav-client .liens a.active { background: var(--vert-tres-clair); color: var(--vert-fonce); }
-.nav-client .recherche { position: relative; max-width: 380px; }
-.nav-client .recherche i { position: absolute; left: .9rem; top: 50%; transform: translateY(-50%); color: var(--gris-clair); }
-.nav-client .recherche input { padding-left: 2.5rem; height: 42px; border-radius: 12px; }
 .contenu-client { min-height: calc(100vh - 160px); animation: apparition .45s ease both; }
-.pied-client { border-top: 1px solid var(--bord); background: #fff; padding: 1.5rem 0; color: var(--gris); margin-top: 2rem; }
 .produit-card .qte .form-control { min-width: 0; font-weight: 700; }
 .produit-card .qte .btn { width: 32px; padding: 0; }
 .mini-vignette { width: 56px; height: 56px; border-radius: 12px; display: grid; place-items: center; font-size: 1.8rem; overflow: hidden; flex-shrink: 0; }
@@ -333,7 +322,7 @@ hr { border-color: var(--bord); opacity: 1; }
 .modes-paiement .mode.choisi { border-color: var(--vert); background: var(--vert-tres-clair); }
 .modes-paiement .mode input { accent-color: var(--vert); }
 .modes-paiement .mode .ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--bord-2); color: var(--vert); }
-@media print { .nav-client, .pied-client { display: none !important; } .recu { border: 0; box-shadow: none; } }
+@media print { .recu { border: 0; box-shadow: none; } }
 
 /* ------------------------------------------------------------------ utilisateurs */
 .avatar-danger { background: linear-gradient(135deg, #fb7185, #e11d48); }
@@ -346,27 +335,16 @@ hr { border-color: var(--bord); opacity: 1; }
 .choix-role .mode.choisi { border-color: var(--vert); background: var(--vert-tres-clair); }
 .choix-role .mode input { accent-color: var(--vert); margin-top: .3rem; }
 
-/* ------------------------------------------------------------------ modal compte (site client) */
-.modal-compte { max-width: 540px; }
-.modal-compte .modal-content { border: 0; border-radius: 22px; box-shadow: 0 30px 80px -20px rgba(22, 37, 79, .45); }
-.modal-compte .modal-body { padding: 1rem 1.75rem 1.75rem; }
-.modal-compte .modal-header { padding: 1rem 1.75rem; border: 0; border-radius: 22px 22px 0 0; background: linear-gradient(135deg, var(--vert-fonce), var(--vert-2)); }
-.modal-compte .modal-title { color: #fff; }
-.modal-compte .modal-header .btn-close { filter: invert(1) grayscale(1) brightness(2); }
-.pied-compte { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--bord); margin: 0 -1.75rem; padding: 1rem 1.75rem 0; }
-.logo-mini { width: 34px; height: 34px; border-radius: 10px; background: var(--degrade); color: #fff; display: grid; place-items: center; }
+/* ------------------------------------------------------------------ fenêtres */
 .alert-success-subtle { background: var(--vert-tres-clair); border: 1px solid #c8e8c4; color: var(--texte); }
 .modal-backdrop.show { opacity: .45; backdrop-filter: blur(2px); }
-.modal-compte .form-control.is-invalid { background-image: none; padding-right: .75rem; }
 
 /* ---------- Logo Azirate ---------- */
 .text-marine { color: var(--marine) !important; }
 .bg-marine { background: var(--marine) !important; color: #fff; }
 .sidebar .brand { height: auto; padding: 1rem 1.4rem .6rem; }
 .sidebar .brand .logo-img { height: 46px; width: auto; display: block; }
-.nav-client .marque .logo-img { height: 38px; width: auto; display: block; }
 .logo-doc { height: 52px; width: auto; }
-.pied-logo { height: 34px; width: auto; }
 .page-titre, h1, h2, h3, h4, h5 { color: var(--marine); }
 .hero h2, .text-white { color: #fff; }
 .btn-primary { --bs-btn-bg: var(--marine); --bs-btn-border-color: var(--marine); --bs-btn-hover-bg: var(--marine-fonce); --bs-btn-hover-border-color: var(--marine-fonce); --bs-btn-active-bg: var(--marine-fonce); }
@@ -468,3 +446,22 @@ hr { border-color: var(--bord); opacity: 1; }
 .ligne-historique { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; padding: .5rem 0; border-bottom: 1px solid var(--bord-2); font-size: .85rem; }
 .ligne-historique > .flex-grow-1 { flex-basis: 220px; min-width: 0; overflow-wrap: anywhere; }
 .ligne-historique > i { font-size: 1.1rem; }
+
+/* ------------------------------------------------------------------ listes déroulantes (js/listes.js) */
+.liste { position: relative; display: block; min-width: 0; }
+.input-group > .liste { flex: 1 1 auto; width: 1%; }
+.liste > .liste-native { position: absolute; inset: 0; width: 100% !important; height: 100%; opacity: 0; pointer-events: none; }
+.liste-bouton { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.liste-bouton.form-select { padding-right: 2.2rem; }
+#lignes .liste { min-width: 150px; }
+.liste-bouton[aria-expanded=true] { border-color: var(--vert-2); box-shadow: 0 0 0 4px rgba(79, 172, 74, .14); }
+.liste > .is-invalid + .liste-bouton { border-color: var(--rouge); }
+.liste > .liste-native:focus + .liste-bouton { border-color: var(--vert-2); box-shadow: 0 0 0 4px rgba(79, 172, 74, .2); }
+.liste-panneau { position: fixed; inset: auto; margin: 0; padding: 6px; max-width: min(420px, calc(100vw - 16px)); overflow-y: auto; border: 1px solid #d6def2; border-radius: 14px; background: #fff; color: var(--texte); box-shadow: 0 18px 44px -10px rgba(9, 20, 52, .38); font-size: .9rem; scrollbar-width: thin; }
+.liste-option { display: flex; align-items: center; gap: .65rem; padding: .5rem .75rem; border-radius: 9px; font-weight: 500; line-height: 1.25; cursor: pointer; }
+.liste-option.vise { background: var(--marine-clair); color: var(--marine); }
+.liste-option[aria-selected=true] { background: var(--vert-clair); color: #256a29; font-weight: 700; }
+.liste-option[aria-selected=true]::after { content: "\F26E"; font-family: "bootstrap-icons"; margin-left: auto; padding-left: .5rem; }
+.liste-option[aria-selected=true].vise { background: #d2ecce; }
+.liste-option[aria-disabled=true] { opacity: .5; cursor: not-allowed; }
+.liste-emoji { width: 30px; height: 30px; flex-shrink: 0; display: grid; place-items: center; border-radius: 9px; background: var(--vert-tres-clair); font-size: 1.1rem; }

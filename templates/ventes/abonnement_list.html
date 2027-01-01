@@ -41,7 +41,7 @@
           {% if a.statut != 'resilie' %}<form method="post" action="{% url 'abonnement_gerer' a.pk 'resilier' %}" class="d-inline" onsubmit="return confirm('Résilier cet abonnement ?')">{% csrf_token %}<input type="hidden" name="suivant" value="{{ request.get_full_path }}"><button class="btn btn-sm btn-outline-danger" title="Résilier"><i class="bi bi-x-circle"></i></button></form>{% endif %}
         </td>
       </tr>
-    {% empty %}<tr><td colspan="8" class="text-center text-muted py-4"><i class="bi bi-arrow-repeat fs-3 d-block"></i>Aucun abonnement pour le moment.</td></tr>{% endfor %}
+    {% empty %}<tr><td colspan="8" class="vide"><span class="rond-vide" aria-hidden="true"><i class="bi bi-arrow-repeat"></i></span>Aucun abonnement pour le moment.</td></tr>{% endfor %}
     </tbody>
   </table></div>
   {% include "ventes/_pagination.html" with page_obj=page %}

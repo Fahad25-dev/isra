@@ -3,25 +3,13 @@
     <div class="modal-header"><h5 class="modal-title fw-bold" id="titre-annulation"><i class="bi bi-clock-history text-vert"></i> Délais d'annulation — produits frais</h5>
       <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button></div>
     <div class="modal-body small">
+      {% if paye %}<div class="alert alert-success-subtle d-flex gap-2 align-items-start"><i class="bi bi-check-circle-fill text-vert"></i>
+        <div><b>Paiement confirmé pour {{ cmd.numero }}.</b>
+          {% if cond.palier == 'gratuit' and cond.limite_gratuite %}Vous pouvez annuler gratuitement jusqu'au <b>{{ cond.limite_gratuite|date:"d/m/Y à H:i" }}</b>.
+          {% else %}{{ cond.message }}{% endif %}</div></div>{% endif %}
       <p class="text-muted">Nos produits sont récoltés, triés et conditionnés pour votre commande. Le remboursement dépend donc du moment de l'annulation.</p>
-      <h6 class="fw-bold"><i class="bi bi-calendar-check text-vert"></i> Livraison programmée</h6>
-      <table class="table table-sm align-middle">
-        <thead><tr><th>Moment de l'annulation</th><th>État de la commande</th><th>Remboursement</th></tr></thead>
-        <tbody>
-          <tr><td>Plus de 12 h avant le créneau</td><td>Enregistrée, non préparée</td><td><span class="badge badge-soft badge-soft-success">100 %</span></td></tr>
-          <tr><td>Entre 12 h et 3 h avant le créneau</td><td>Récolte, tri et conditionnement en cours</td><td><span class="badge badge-soft badge-soft-warning">85 %</span> <span class="text-muted">(15 % retenus)</span></td></tr>
-          <tr><td>Moins de 3 h avant le créneau</td><td>Colis prêt ou confié au livreur</td><td><span class="badge badge-soft badge-soft-danger">Annulation impossible</span></td></tr>
-        </tbody>
-      </table>
-      <h6 class="fw-bold mt-3"><i class="bi bi-lightning-charge-fill text-warning"></i> Livraison express (2 à 4 h)</h6>
-      <table class="table table-sm align-middle">
-        <tbody>
-          <tr><td>Dans les 15 minutes suivant la commande</td><td><span class="badge badge-soft badge-soft-success">100 %</span></td></tr>
-          <tr><td>Ensuite, jusqu'au départ du livreur</td><td><span class="badge badge-soft badge-soft-warning">85 %</span> <span class="text-muted">(15 % retenus)</span></td></tr>
-          <tr><td>Dès que la commande est « En livraison »</td><td><span class="badge badge-soft badge-soft-danger">Annulation impossible</span></td></tr>
-        </tbody>
-      </table>
-      <p class="mb-0 text-muted"><i class="bi bi-info-circle"></i> Le remboursement porte sur les sommes déjà payées. Un produit abîmé ou une erreur de commande constatés à la réception restent toujours pris en charge.</p>
+      {% include "client/_delais_annulation.html" %}
     </div>
+    {% if paye %}<div class="modal-footer"><button type="button" class="btn btn-success" data-bs-dismiss="modal">J'ai compris, voir mon reçu</button></div>{% endif %}
   </div></div>
 </div>

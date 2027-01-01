@@ -3,12 +3,21 @@ from django.core.validators import MaxLengthValidator
 from django.db.models import Q
 from django.forms import inlineformset_factory
 
-from .models import (Approvisionnement, Categorie, Client, Commande, Facture, Fournisseur,
+from .models import (AchatPartage, Approvisionnement, Categorie, Client, Commande, Facture, Fournisseur,
                      LigneCommande, Paiement, Produit, Promotion)
 
 
 class StyledModelForm(forms.ModelForm):
     """Ajoute les classes Bootstrap à tous les champs."""
+    # Parties du formulaire à l'écran : (titre, explication, champs). Un champ oublié va dans la dernière partie.
+    sections = [("Informations", "", [])]
+
+    def groupes(self):
+        places = {c for _, _, champs in self.sections for c in champs}
+        reste = [n for n in self.fields if n not in places]
+        return [{"titre": titre, "aide": aide,
+                 "champs": [self[c] for c in champs + (reste if i == len(self.sections) - 1 else []) if c in self.fields]}
+                for i, (titre, aide, champs) in enumerate(self.sections)]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -28,6 +37,9 @@ class StyledModelForm(forms.ModelForm):
 
 
 class CategorieForm(StyledModelForm):
+    sections = [("La catégorie", "Le nom affiché sur le site.", ["nom", "description"]),
+                ("Couleur", "Utilisée dans les graphiques.", ["couleur"])]
+
     class Meta:
         model = Categorie
         fields = ["nom", "description", "couleur"]
@@ -35,6 +47,11 @@ class CategorieForm(StyledModelForm):
 
 
 class ProduitForm(StyledModelForm):
+    sections = [("Le produit", "Ce que le client voit en premier.", ["nom", "categorie", "unite"]),
+                ("Prix et commande", "Prix par unité et quantité minimum.", ["prix_achat", "prix_vente", "quantite_min"]),
+                ("Stock", "Une alerte s'affiche sous le seuil.", ["stock_initial", "seuil_alerte"]),
+                ("Présentation", "Photo, description et visibilité.", ["image", "description", "actif"])]
+
     class Meta:
         model = Produit
         fields = ["nom", "categorie", "unite", "prix_achat", "prix_vente", "quantite_min", "stock_initial",
@@ -48,12 +65,20 @@ class ProduitForm(StyledModelForm):
 
 
 class ClientForm(StyledModelForm):
+    sections = [("Le client", "Nom et type de client.", ["nom", "type_client"]),
+                ("Contact", "Pour le joindre.", ["telephone", "email"]),
+                ("Adresse", "Pour la livraison.", ["ville", "adresse"])]
+
     class Meta:
         model = Client
         fields = ["nom", "type_client", "telephone", "email", "ville", "adresse"]
 
 
 class FournisseurForm(StyledModelForm):
+    sections = [("Le fournisseur", "Nom et personne à contacter.", ["nom", "contact"]),
+                ("Contact", "Pour le joindre.", ["telephone", "email"]),
+                ("Adresse", "Où se trouve le fournisseur.", ["ville", "adresse"])]
+
     class Meta:
         model = Fournisseur
         fields = ["nom", "contact", "telephone", "email", "ville", "adresse"]
@@ -82,9 +107,15 @@ class LigneCommandeForm(StyledModelForm):
         produit, qte = data.get("produit"), data.get("quantite")
         if produit and not data.get("prix_unitaire"):
             data["prix_unitaire"] = produit.prix_vente
-        if produit and qte is not None and not data.get("DELETE") and qte < produit.quantite_min:
+        if produit and qte is not None and not data.get("DELETE") and qte < produit.quantite_min \
+                and not self._part_d_un_achat_partage():
             self.add_error("quantite", f"Minimum {produit.quantite_min.normalize():f} {produit.unite} pour ce produit.")
         return data
+
+    def _part_d_un_achat_partage(self):
+        """Une ligne issue d'un achat partagé est forcément sous le minimum : elle reste modifiable."""
+        return bool(self.instance.pk and "produit" not in self.changed_data
+                    and AchatPartage.de_la_commande(self.instance.commande))
 
 
 LigneFormSet = inlineformset_factory(
@@ -93,6 +124,9 @@ LigneFormSet = inlineformset_factory(
 
 
 class FactureForm(StyledModelForm):
+    sections = [("Commande", "La commande à facturer.", ["commande"]),
+                ("Dates", "Émission et échéance.", ["date_emission", "date_echeance"])]
+
     class Meta:
         model = Facture
         fields = ["commande", "date_emission", "date_echeance"]
@@ -109,6 +143,9 @@ class FactureForm(StyledModelForm):
 
 
 class PaiementForm(StyledModelForm):
+    sections = [("Facture", "La facture payée.", ["facture", "date"]),
+                ("Paiement", "Montant reçu et mode.", ["montant", "mode", "reference", "statut"])]
+
     class Meta:
         model = Paiement
         fields = ["facture", "date", "montant", "mode", "reference", "statut"]
@@ -120,6 +157,9 @@ class PaiementForm(StyledModelForm):
 
 
 class ApprovisionnementForm(StyledModelForm):
+    sections = [("Origine", "Qui livre, quel produit et quand.", ["produit", "fournisseur", "date"]),
+                ("Quantité et prix", "Ajoutés au stock.", ["quantite", "prix_unitaire", "reference"])]
+
     class Meta:
         model = Approvisionnement
         fields = ["fournisseur", "produit", "date", "quantite", "prix_unitaire", "reference"]

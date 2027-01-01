@@ -2,7 +2,7 @@
 {% block title %}{{ object.nom }}{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-  <h3 class="page-titre" style="color:{{ object.couleur }}"><i class="bi {{ object.icone }}"></i> {{ object.nom }}</h3>
+  <h3 class="page-titre"><span class="tuile-emoji" aria-hidden="true">{{ object.emoji }}</span> {{ object.nom }}</h3>
   <div class="d-flex gap-2">
     <a href="{% url 'categorie_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i></a>
     <a href="{% url 'produit_create' %}?categorie={{ object.pk }}" class="btn btn-success"><i class="bi bi-plus-lg"></i> Ajouter un produit</a>

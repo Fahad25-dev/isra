@@ -1,6 +1,9 @@
+import json
 from decimal import Decimal, InvalidOperation
 
 from django import template
+
+from .. import livraison
 
 register = template.Library()
 
@@ -43,6 +46,7 @@ def attr(obj, path):
 STATUT_COULEURS = {
     "en_attente": "warning", "confirmee": "info", "en_preparation": "warning", "en_livraison": "primary", "livree": "success",
     "annulee": "danger", "impayee": "danger", "partielle": "warning", "payee": "success",
+    "ouvert": "warning", "complet": "success", "annule": "danger",
 }
 
 
@@ -71,3 +75,35 @@ def page_url(context, param, numero):
 def get_item(d, cle):
     """{{ dico|get_item:cle }} — lecture d'un dictionnaire dans un gabarit."""
     return d.get(cle) if hasattr(d, "get") else None
+
+
+ICONES_CHAMPS = {
+    "nom": "bi-type", "categorie": "bi-tags", "unite": "bi-rulers", "prix_achat": "bi-cart-dash", "prix_vente": "bi-tag",
+    "prix_unitaire": "bi-tag", "montant": "bi-cash-stack", "quantite": "bi-123", "quantite_min": "bi-123",
+    "stock_initial": "bi-boxes", "seuil_alerte": "bi-bell", "type_client": "bi-briefcase", "contact": "bi-person",
+    "telephone": "bi-telephone", "email": "bi-envelope", "ville": "bi-geo", "adresse": "bi-geo-alt",
+    "adresse_livraison": "bi-geo-alt", "client": "bi-person", "commande": "bi-cart3", "facture": "bi-receipt",
+    "fournisseur": "bi-truck", "produit": "bi-basket2", "mode": "bi-wallet2", "reference": "bi-hash",
+    "statut": "bi-flag", "description": "bi-chat-left-text", "remise": "bi-percent", "mot_de_passe": "bi-lock",
+}
+
+
+@register.filter
+def icone_champ(nom):
+    """Icône affichée devant un champ de formulaire (les dates ont déjà celle du navigateur)."""
+    return ICONES_CHAMPS.get(nom, "")
+
+
+@register.filter
+def unite_champ(nom):
+    return "GNF" if nom in ("prix_achat", "prix_vente", "prix_unitaire", "montant") else "%" if nom == "remise" else ""
+
+
+@register.inclusion_tag("client/_adresse.html")
+def champs_adresse(commune, adresse, prefixe="", petit=False):
+    """Commune, quartier, rue et repère, remplis à partir de l'adresse enregistrée."""
+    d = livraison.decouper_adresse(adresse, commune)
+    quartiers = livraison.QUARTIERS.get(commune, [])
+    return {"communes": livraison.COMMUNES, "commune": commune, "quartiers": quartiers, **d, "prefixe": prefixe,
+            "autre": d["quartier"] if d["quartier"] not in quartiers else "", "petit": petit,
+            "quartiers_json": json.dumps(livraison.QUARTIERS)}

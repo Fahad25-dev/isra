@@ -67,6 +67,17 @@ Créés par `seed_demo` — **à changer avant toute mise en ligne** :
   python3 manage.py generer_abonnements
   ```
 
+## Achats partagés
+
+Un client qui veut moins que la quantité minimum d'un produit peut la partager avec **un** autre client.
+- **Lancer** : dans la boutique, « Moins de 20 kg ? Partager ». Le client indique sa part, son adresse et son créneau. Les autres clients sont notifiés par la cloche du site, et la boutique affiche la part à prendre directement sur le produit. Les achats partagés n'envoient aucun email.
+- **Accepter** : le premier client qui accepte prend exactement le reste. Une commande et une facture sont créées pour chacun, livrées 2 jours plus tard ; chacun paie uniquement sa part.
+- **Anonymat** : aucun client ne voit le nom, l'adresse ou la commande de l'autre. L'admin voit les deux (Ventes → Achats partagés, et sur chaque fiche commande).
+- Le prix est fixé au lancement, promotions comprises. Sans réponse en 7 jours, la demande expire. Le client peut la retirer avant, l'admin aussi.
+- Un client peut lancer 3 demandes par jour. Le stock n'est pas réservé pendant la recherche : il est vérifié à l'acceptation.
+- Si l'un des deux annule ensuite sa commande, l'autre commande est conservée et l'admin est prévenu.
+- Réglages : `DUREE_JOURS`, `DELAI_LIVRAISON` et `MAX_DEMANDES` dans `AchatPartage` (`ventes/models.py`). Les demandes expirées sont fermées à l'ouverture des pages concernées et par `generer_abonnements`.
+
 ## Promotions
 
 Menu **Catalogue → Promotions** :

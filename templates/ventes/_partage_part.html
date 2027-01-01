@@ -1,0 +1,6 @@
+{% load ventes_extras %}<a href="{% url 'client_detail' client.pk %}" class="fw-semibold">{{ client }}</a>
+<div class="small text-muted">{{ client.telephone|default:"—" }}</div>
+<div class="small">{{ quantite|qty }} {{ unite }} · {{ montant|money }}</div>
+{% if commande %}<div class="small mt-1"><a href="{{ commande.get_absolute_url }}">{{ commande.numero }}</a>
+  {% if commande.statut == 'annulee' %}<span class="badge badge-soft badge-soft-danger">Annulée</span>
+  {% elif commande.facture %}<span class="badge badge-soft badge-soft-{{ commande.facture.statut|statut_badge }}">{{ commande.facture.get_statut_display }}</span>{% endif %}</div>{% endif %}

@@ -7,7 +7,7 @@ from django.contrib import messages
 from django.contrib.auth import authenticate, get_user_model, login
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Case, Count, F, Q, Value, When
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -19,10 +19,11 @@ from django.views.decorators.http import require_POST
 
 from . import livraison
 from .forms import InscriptionForm, PaiementClientForm, ProfilForm
-from .models import (Abonnement, Categorie, Client, Commande, Facture, LigneCommande, Notification, Paiement,
+from .models import (Abonnement, AchatPartage, Categorie, Client, Commande, Facture, LigneCommande, Notification, Paiement,
                      Produit, promotions_actives)
 from .views import paginer
 
+VIENT_DE_PAYER = "vient_de_payer"   # clé de session : commande payée à l'instant
 PANIER = "panier"   # clé de session : {"<produit_id>": "<quantité>"}
 
 
@@ -90,26 +91,70 @@ def commande_du_client(request, pk):
 
 
 # --------------------------------------------------------------------------- boutique
+TRIS = [("", "Par rayon"), ("ventes", "Les plus commandés"), ("prix", "Prix croissant"), ("-prix", "Prix décroissant"),
+        ("nouveautes", "Nouveautés")]
+
+
 def boutique(request):
     cat = request.GET.get("categorie", "")
+    cat = cat if cat.isdigit() else ""
     q = request.GET.get("q", "").strip()
-    produits = Produit.avec_stock().filter(actif=True).order_by("categorie__nom", "nom")
+    offre, tri = request.GET.get("offre", ""), request.GET.get("tri", "")
+    promos = promotions_actives()
+    partages = partages_ouverts(client_de(request.user))
+    produits = Produit.avec_stock().filter(actif=True)
     if cat:
         produits = produits.filter(categorie_id=cat)
     if q:
         produits = produits.filter(Q(nom__icontains=q) | Q(description__icontains=q) | Q(categorie__nom__icontains=q))
-    categories = Categorie.objects.annotate(n=Count("produits", filter=Q(produits__actif=True))).filter(n__gt=0)
-    page = paginer(request, produits, 12)
-    promos = promotions_actives()
+    if offre == "promo":
+        produits = produits.filter(pk__in=promos)
+    elif offre == "partage":
+        produits = produits.filter(pk__in=partages)
+    produits = trier(produits, tri, promos)
+    page = paginer(request, produits, 25)
     for p in page:
         marquer_promo(p, promos)
+        p.partage = partages.get(p.pk)
     # Bandeau défilant : les produits en promotion (en stock d'abord, la plus forte remise en premier)
-    en_promo = [marquer_promo(p, promos) for p in Produit.avec_stock().filter(actif=True, masque_bandeau=False, pk__in=promos.keys())]
-    en_promo.sort(key=lambda p: (p.stock_calc <= 0, -p.promo.remise, p.promo.date_fin))
+    accueil = not (cat or q or offre or tri) and page.number == 1
+    en_promo = []
+    if accueil:
+        en_promo = [marquer_promo(p, promos) for p in Produit.avec_stock().filter(actif=True, masque_bandeau=False, pk__in=promos)]
+        en_promo.sort(key=lambda p: (p.stock_calc <= 0, -p.promo.remise, p.promo.date_fin))
+        for p in en_promo:
+            p.partage = partages.get(p.pk)
     return render(request, "client/boutique.html", {
-        "page": page, "categories": categories, "categorie_active": cat, "q": q,
-        "panier": panier_session(request), "en_promo": en_promo,
+        "page": page, "categorie_active": cat, "q": q, "offre": offre, "tri": tri, "tris": TRIS, "accueil": accueil,
+        "rayon": Categorie.objects.filter(pk=cat).first() if cat else None,
+        "panier": panier_session(request), "en_promo": en_promo, "nb_promos": len(promos),
+        "remise_max": max((x.remise for x in promos.values()), default=0), "nb_partages": len(partages),
+        "a_partager": [a for a in partages.values() if not a.a_moi][:6] if accueil else [],
     })
+
+
+def trier(produits, tri, promos):
+    if tri in ("prix", "-prix"):          # le prix remisé compte pour les produits en promotion
+        prix = Case(*[When(pk=p.pk, then=Value(promos[p.pk].prix(p))) for p in Produit.objects.filter(pk__in=promos)],
+                    default=F("prix_vente"), output_field=Produit._meta.get_field("prix_vente"))
+        produits = produits.annotate(prix_final=prix)
+        return produits.order_by("prix_final" if tri == "prix" else "-prix_final", "nom")
+    if tri == "ventes":
+        nb = Count("lignes", filter=~Q(lignes__commande__statut=Commande.ANNULEE))
+        return produits.annotate(nb_commandes=nb).order_by("-nb_commandes", "nom")
+    if tri == "nouveautes":
+        return produits.order_by("-date_creation", "-pk")
+    return produits.order_by("categorie__nom", "nom")
+
+
+def partages_ouverts(client):
+    """{produit_id: achat partagé ouvert à afficher}. Celui d'un autre client passe avant celui du client (a_moi)."""
+    res = {}
+    for a in AchatPartage.ouverts().select_related("produit__categorie").order_by("date_creation"):
+        a.a_moi = bool(client and a.initiateur_id == client.pk)
+        if a.produit_id not in res or (res[a.produit_id].a_moi and not a.a_moi):
+            res[a.produit_id] = a
+    return res
 
 
 def marquer_promo(produit, promos):
@@ -183,7 +228,7 @@ def lire_livraison(request):
     return {
         "mode": request.POST.get("mode_livraison", ""), "jour": jour,
         "creneau": request.POST.get("creneau", ""), "commune": request.POST.get("commune", ""),
-        "adresse": request.POST.get("adresse_livraison", "").strip(),
+        "adresse": livraison.lire_adresse(request.POST, "adresse_livraison"),
         "conakry": request.POST.get("confirme_conakry") == "on", "cgv": request.POST.get("accepte_cgv") == "on",
     }
 
@@ -425,8 +470,12 @@ def client_commande(request, pk):
         ("Livrée", cmd.statut == Commande.LIVREE),
     ]
     cond = cmd.conditions_annulation()
+    vient_de_payer = request.session.get(VIENT_DE_PAYER) == cmd.pk
+    if vient_de_payer:
+        del request.session[VIENT_DE_PAYER]       # la fenêtre des délais ne s'ouvre qu'une fois
     return render(request, "client/recu.html", {
-        "cmd": cmd, "facture": facture, "etapes": etapes, "peut_annuler": cond["possible"], "cond": cond,
+        "vient_de_payer": vient_de_payer,
+        "cmd": cmd, "facture": facture, "etapes": etapes, "est_partage": bool(AchatPartage.de_la_commande(cmd)), "peut_annuler": cond["possible"], "cond": cond,
         "a_rembourser": livraison.montant_rembourse(cmd, cond["taux"]) if cond["possible"] else 0,
         "peut_payer": bool(facture and facture.reste_a_payer > 0 and facture.montant_en_verification == 0
                            and cmd.statut != Commande.ANNULEE),
@@ -469,10 +518,14 @@ def client_annuler(request, pk):
         return redirect("client_commande", pk=cmd.pk)
     motif = request.POST.get("motif", "").strip()
     montant = annuler_commande(cmd, "client", cond["taux"], motif)
+    partage = AchatPartage.de_la_commande(cmd)
+    autre = partage and (partage.commande_partenaire if partage.commande_initiateur_id == cmd.pk else partage.commande_initiateur)
     rembourse = f" · à rembourser : {montant:,.0f} GNF ({cond['taux']} %)".replace(",", " ") if montant else ""
     Notification.aux_admins(f"Commande {cmd.numero} annulée par le client",
                             f"{cmd.client.nom}{rembourse}{' · ' + motif if motif else ''}",
-                            reverse("commande_detail", args=[cmd.pk]), "refus", client=cmd.client)
+                            reverse("commande_detail", args=[cmd.pk]), "refus", client=cmd.client,
+                            details=[f"Achat partagé #{partage.pk} : l'autre part ({autre.numero}, {autre.client.nom}, "
+                                     f"{autre.get_statut_display().lower()}) n'est pas annulée."] if autre else [])
     if montant:
         messages.success(request, f"La commande {cmd.numero} est annulée. Remboursement prévu : "
                                   f"{montant:,.0f} GNF ({cond['taux']} % des sommes payées).".replace(",", " "))
@@ -507,6 +560,7 @@ def client_payer(request, pk):
         Notification.au_client(cmd.client, f"Paiement confirmé – {cmd.numero}",
                                f"Nous avons bien enregistré votre paiement de {montant}. Merci !",
                                reverse("client_commande", args=[cmd.pk]), "validation")
+        request.session[VIENT_DE_PAYER] = cmd.pk
         messages.success(request, f"Paiement de {montant} confirmé. Merci ! Votre commande est payée.")
         return redirect("client_commande", pk=pk)
     return render(request, "client/payer.html", {

@@ -1,9 +1,17 @@
-from .models import Client, Commande, Paiement, Produit, Promotion
+from django.db.models import Count, Q
+
+from .models import Categorie, Client, Commande, Paiement, Produit, Promotion
+
+
+def rayons():
+    """Rayons du site client (menu et recherche). Appelée par le gabarit : aucune requête sur les autres pages."""
+    return list(Categorie.objects.annotate(n=Count("produits", filter=Q(produits__actif=True))).filter(n__gt=0).order_by("nom"))
 
 
 def notifications(request):
     """Cloche de notifications, compteurs du menu et nombre d'articles dans le panier."""
-    ctx = {"panier_nb": len(request.session.get("panier", {})) if hasattr(request, "session") else 0}
+    ctx = {"panier_nb": len(request.session.get("panier", {})) if hasattr(request, "session") else 0,
+           "rayons": rayons}
     user = getattr(request, "user", None)
     if not user or not user.is_authenticated:
         ctx["types_client"] = Client.TYPES      # pour le modal « Créer un compte » du site

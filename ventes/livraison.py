@@ -16,6 +16,54 @@ VILLE = "Conakry"
 COMMUNES = [("kaloum", "Kaloum"), ("dixinn", "Dixinn"), ("matam", "Matam"), ("ratoma", "Ratoma"),
             ("matoto", "Matoto")]
 
+# Quartiers proposés pour chaque commune. « Autre quartier » reste toujours possible : la liste peut être complétée ici.
+QUARTIERS = {
+    "kaloum": ["Almamya", "Boulbinet", "Coronthie", "Kouléwondy", "Manquepas", "Sandervalia", "Sans-Fil", "Témitaye", "Tombo"],
+    "dixinn": ["Belle-Vue", "Camayenne", "Cameroun", "Dixinn-Centre", "Dixinn-Gare", "Dixinn-Mosquée", "Dixinn-Port",
+               "Hafia", "Kénien", "Landréah", "Minière"],
+    "matam": ["Bonfi", "Boussoura", "Carrière", "Coléah", "Domino", "Hermakönon", "Imprimerie", "Lansébounyi", "Madina",
+              "Mafanco", "Matam", "Matam-Lido", "Touguiwondy"],
+    "ratoma": ["Bambéto", "Bomboli", "Cosa", "Dar-es-Salam", "Demoudoula", "Hamdallaye", "Kaporo", "Kaporo-Rails", "Kipé",
+               "Kobaya", "Koloma", "Lambanyi", "Nongo", "Ratoma", "Simambossia", "Simbaya-Gare", "Sonfonia", "Taouyah",
+               "Wanindara", "Yattaya"],
+    "matoto": ["Béhanzin", "Dabompa", "Dabondy", "Enta", "Gbessia", "Kissosso", "Lansanaya", "Matoto", "Sangoyah",
+               "Simbaya", "Tanéné", "Tombolia", "Yimbaya"],
+}
+SEPARATEUR, REPERE = " · ", "Repère : "
+
+
+def composer_adresse(quartier, rue="", repere=""):
+    """« Kipé · rue KI-12 · Repère : face à la mosquée » ; vide sans quartier."""
+    quartier, rue, repere = (" ".join((v or "").replace("·", " ").split()) for v in (quartier, rue, repere))
+    if not quartier:
+        return ""
+    return SEPARATEUR.join(p for p in (quartier[:60], rue[:90], repere and REPERE + repere[:80]) if p)
+
+
+def decouper_adresse(adresse, commune):
+    """Retrouve quartier, rue et repère ; une ancienne adresse écrite librement est reconnue quand c'est possible."""
+    parties = [p.strip() for p in (adresse or "").split(SEPARATEUR) if p.strip()]
+    repere = parties.pop()[len(REPERE):] if parties and parties[-1].startswith(REPERE) else ""
+    if not parties:
+        return {"quartier": "", "rue": "", "repere": repere}
+    connus = {q.lower(): q for q in QUARTIERS.get(commune, [])}
+    if len(parties) == 1 and not repere:                 # un seul texte : « Kipé, rue 12 », « Cité douane »…
+        debut, _, suite = parties[0].partition(",")
+        if debut.strip().lower() in connus:
+            parties = [debut.strip(), suite.strip()]
+        elif suite or len(debut) > 60 or any(c.isdigit() for c in debut):
+            parties = ["", parties[0]]
+    return {"quartier": connus.get(parties[0].lower(), parties[0]), "rue": SEPARATEUR.join(parties[1:]), "repere": repere}
+
+
+def lire_adresse(post, champ):
+    """Adresse envoyée par le formulaire (quartier, rue, repère), sinon le champ libre « champ »."""
+    if "quartier" not in post:
+        return post.get(champ, "").strip()[:255]
+    quartier = post["quartier"] if post["quartier"] != "autre" else post.get("quartier_autre", "")
+    return composer_adresse(quartier, post.get("rue"), post.get("repere"))
+
+
 PROGRAMMEE, EXPRESS = "programmee", "express"
 MODES = [(PROGRAMMEE, "Livraison programmée"), (EXPRESS, "Livraison express (2 à 4 h)")]
 

@@ -2,9 +2,10 @@
 {% block title %}Créer un compte{% endblock %}
 {% block content %}
 <div class="row justify-content-center"><div class="col-lg-7 col-xl-6">
-<div class="card"><div class="card-body p-4 p-md-5">
-  <h3 class="fw-bold mb-1">Créer mon compte client</h3>
-  <p class="text-muted mb-4">Pour commander, suivre vos commandes et recevoir vos reçus. Déjà inscrit ? <a href="{% url 'login' %}{% if request.GET.next %}?next={{ request.GET.next }}{% endif %}">Se connecter</a></p>
+<div class="card carte-bandeau">
+  <div class="bandeau-marine"><div><h3 class="fw-bold mb-1">Créer mon compte client</h3>
+  <p class="mb-0">Pour commander, suivre vos commandes et recevoir vos reçus. Déjà inscrit ? <a href="{% url 'login' %}{% if request.GET.next %}?next={{ request.GET.next }}{% endif %}">Se connecter</a></p></div></div>
+  <div class="card-body p-3 p-md-4">
   <form method="post">{% csrf_token %}
     <div class="row g-3">
     {% for f in form %}

@@ -2,7 +2,7 @@
 {% block title %}{{ object.nom }}{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-  <h3 class="page-titre"><i class="bi {{ object.categorie.icone }}"></i> {{ object.nom }}
+  <h3 class="page-titre"><span class="tuile-emoji" aria-hidden="true">{% if object.image %}<img src="{{ object.image.url }}" alt="">{% else %}{{ object.emoji }}{% endif %}</span> {{ object.nom }}
     <a href="{% url 'categorie_detail' object.categorie_id %}" class="badge bg-vert-clair text-vert fs-6 text-decoration-none">{{ object.categorie }}</a></h3>
   <div class="d-flex gap-2">
     <a href="{% url 'produit_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i></a>
@@ -40,7 +40,7 @@ new Chart(document.getElementById('evo'), {
   data: { labels: D.labels, datasets: [
     { type: 'bar', label: 'Chiffre d\'affaires (GNF)', data: D.ca, backgroundColor: '#c8e8c4', hoverBackgroundColor: '#4fac4a', maxBarThickness: 32, yAxisID: 'y' },
     { type: 'line', label: 'Quantité vendue ({{ object.unite }})', data: D.qte, borderColor: '#203d82', backgroundColor: '#203d82', pointBackgroundColor: '#203d82', yAxisID: 'y1' },
-    { type: 'line', label: 'Prix moyen (GNF)', data: D.prix, borderColor: '#6d4c41', borderDash: [5,4], backgroundColor: '#6d4c41', tension: .3, yAxisID: 'y2', hidden: true },
+    { type: 'line', label: 'Prix moyen (GNF)', data: D.prix, borderColor: '#d1262e', borderDash: [5,4], backgroundColor: '#d1262e', tension: .3, yAxisID: 'y2', hidden: true },
   ]},
   options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
     plugins: { tooltip: { callbacks: { label: c => c.dataset.label + ' : ' + fmt(c.parsed.y) } } },

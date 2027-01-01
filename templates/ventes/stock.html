@@ -12,15 +12,15 @@
 </div>
 <div class="chips mb-3">
   <a href="?{% if alerte %}alerte=1{% endif %}" class="chip {% if not categorie_active %}active{% endif %}">Toutes</a>
-  {% for c in categories %}<a href="?categorie={{ c.pk }}{% if alerte %}&alerte=1{% endif %}" class="chip {% if categorie_active == c.pk|stringformat:'s' %}active{% endif %}"><i class="bi {{ c.icone }}"></i> {{ c.nom }}</a>{% endfor %}
+  {% for c in categories %}<a href="?categorie={{ c.pk }}{% if alerte %}&alerte=1{% endif %}" class="chip {% if categorie_active == c.pk|stringformat:'s' %}active{% endif %}"><span aria-hidden="true">{{ c.emoji }}</span> {{ c.nom }}</a>{% endfor %}
   <a href="?{% if categorie_active %}categorie={{ categorie_active }}&{% endif %}{% if not alerte %}alerte=1{% endif %}" class="chip {% if alerte %}active{% endif %}" style="margin-left:auto"><i class="bi bi-exclamation-triangle"></i> Alertes seulement</a>
 </div>
 <div class="card"><div class="card-body p-0"><div class="table-responsive"><table class="table table-hover mb-0">
   <thead><tr><th>Produit</th><th>Catégorie</th><th class="text-end">Stock initial</th><th class="text-end">Entrées</th><th class="text-end">Sorties (ventes)</th><th class="text-end">Stock actuel</th><th class="text-end">Seuil</th><th class="text-end">Valeur</th><th></th></tr></thead>
   <tbody>{% for p in produits %}
     <tr class="{% if p.en_alerte %}table-danger{% endif %}">
-      <td><a href="{% url 'produit_detail' p.pk %}" class="fw-semibold">{{ p.nom }}</a></td>
-      <td><span class="pastille" style="background:{{ p.categorie.couleur }}"></span>{{ p.categorie }}</td>
+      <td class="text-nowrap"><span class="mini-emoji" aria-hidden="true">{{ p.emoji }}</span><a href="{% url 'produit_detail' p.pk %}" class="fw-semibold">{{ p.nom }}</a></td>
+      <td>{{ p.categorie }}</td>
       <td class="text-end">{{ p.stock_initial|qty }}</td>
       <td class="text-end text-success">+{{ p.entrees|qty }}</td>
       <td class="text-end text-danger">−{{ p.sorties|qty }}</td>

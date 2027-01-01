@@ -9,15 +9,16 @@ from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.db import connection
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
+from . import livraison
 from .abonnements import generer_commandes_abonnements
 from .historique import historique
-from .models import (Abonnement, Categorie, Client, Commande, EvenementAbonnement as Ev, Facture, LigneAbonnement,
-                     LigneCommande, Notification, Paiement, Produit)
+from .models import (Abonnement, AchatPartage, Categorie, Client, Commande, EvenementAbonnement as Ev, Facture, LigneAbonnement,
+                     LigneCommande, Notification, Paiement, Produit, Promotion)
 
 
 class ModifierAbonnementTests(TestCase):
@@ -457,6 +458,12 @@ class EmailsClientTests(TestCase):
                 "lignes-0-id": ligne.pk if ligne else "", "lignes-0-produit": self.riz.pk, "lignes-0-quantite": quantite,
                 "lignes-0-prix_unitaire": "1000", **donnees}
 
+    def test_modifier_une_commande_garde_le_client_choisi(self):
+        page = self.client.get(reverse("commande_update", args=[self.cmd.pk]))
+        self.assertEqual(page.context["form"]["client"].value(), self.cmd.client_id)
+        page = self.client.get(reverse("commande_create"), {"client": self.cmd.client_id})
+        self.assertEqual(str(page.context["form"]["client"].value()), str(self.cmd.client_id))
+
     def test_changements_de_statut(self):
         n = self.cmd.numero
         for statut, titre in (("en_preparation", f"Votre commande {n} est en préparation"),
@@ -516,3 +523,248 @@ class EmailsClientTests(TestCase):
         self.assertNotIn("http", mail.outbox[0].body)
         Client.objects.filter(pk=self.awa.pk).update(email="")
         self.assertEqual(self.emails("commande_statut", self.cmd.pk, statut="livree"), [])
+
+
+class AchatPartageTests(TestCase):
+    LIVRAISON = {"commune": "ratoma", "creneau": "matin", "adresse_livraison": "Kipé", "confirme_conakry": "on",
+                 "accepte_cgv": "on"}
+
+    def setUp(self):
+        creer = get_user_model().objects.create_user
+        self.comptes = {}
+        for nom in ("Awa", "Binta", "Celou"):
+            u = creer(nom.lower(), email=f"{nom.lower()}@exemple.test", password="test-partage")
+            self.comptes[nom] = Client.objects.create(nom=f"{nom}-secret", user=u, telephone=f"62{len(nom)}-{nom}")
+        self.chef = creer("chef", email="chef@exemple.test", password="test-partage", is_staff=True)
+        self.riz = Produit.objects.create(nom="Riz", categorie=Categorie.objects.create(nom="Céréales"), prix_vente=1000,
+                                          stock_initial=100, quantite_min=20)
+
+    def lancer(self, nom="Awa", quantite="8", **extra):
+        self.client.force_login(self.comptes[nom].user)
+        return self.client.post(reverse("partage_creer", args=[self.riz.pk]), {**self.LIVRAISON, "quantite": quantite, **extra})
+
+    def accepter(self, nom="Binta", **extra):
+        self.client.force_login(self.comptes[nom].user)
+        return self.client.post(reverse("partage_accepter", args=[AchatPartage.objects.get().pk]), {**self.LIVRAISON, **extra})
+
+    def test_conditions_dans_la_fenetre_et_obligatoires(self):
+        awa = self.comptes["Awa"]
+        self.client.force_login(awa.user)
+        page = self.client.get(reverse("partage_creer", args=[self.riz.pk]))
+        self.assertContains(page, 'name="accepte_cgv" form="form-partage"', count=1)
+        demain = (timezone.localdate() + timedelta(days=1)).isoformat()
+        for url in ("commander", "abonnement_creer"):
+            self.client.post(reverse("panier_ajouter", args=[self.riz.pk]), {"quantite": "20"})
+            page = self.client.get(reverse("panier"))
+            for champ in ("confirme_conakry", "accepte_cgv"):
+                self.assertContains(page, f'name="{champ}" form="form-panier"', count=1)
+            envoi = {**self.LIVRAISON, f"q_{self.riz.pk}": "20", "date_livraison": demain,
+                     "mode_livraison": "programmee", "frequence": "hebdo"}
+            self.client.post(reverse(url), {**envoi, "accepte_cgv": ""})
+            self.assertEqual((awa.commandes.count(), awa.abonnements.count()), (int(url != "commander"), 0))
+            self.client.post(reverse(url), envoi)
+        self.assertEqual(awa.abonnements.count(), 1)
+
+    def test_parcours_complet_chacun_sa_part(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertRedirects(self.lancer(), reverse("mes_partages"))
+        self.assertEqual(Commande.objects.count(), 0)
+        self.assertEqual({n: c.user.notifications.count() for n, c in self.comptes.items()}, {"Awa": 0, "Binta": 1, "Celou": 1})
+        with self.captureOnCommitCallbacks(execute=True):
+            self.accepter()
+        self.assertEqual(mail.outbox, [])            # cloche seulement, pour les clients comme pour les admins
+        self.assertEqual(self.chef.notifications.count(), 2)
+        a = AchatPartage.objects.get()
+        self.assertEqual((a.statut, a.partenaire), (AchatPartage.COMPLET, self.comptes["Binta"]))
+        self.assertEqual((a.commande_initiateur.client, a.commande_initiateur.total), (self.comptes["Awa"], Decimal(8000)))
+        self.assertEqual((a.commande_partenaire.client, a.commande_partenaire.total), (self.comptes["Binta"], Decimal(12000)))
+        self.assertTrue(self.comptes["Awa"].user.notifications.filter(titre__contains="accepté").exists())
+        self.client.post(reverse("client_payer", args=[a.commande_partenaire_id]), {"mode": "especes"})
+        self.assertEqual(Facture.objects.get(commande=a.commande_partenaire).statut, Facture.PAYEE)
+        self.assertEqual(Facture.objects.get(commande=a.commande_initiateur).statut, Facture.IMPAYEE)
+
+    def test_anonymat_entre_clients_mais_pas_pour_l_admin(self):
+        self.lancer()
+        a = AchatPartage.objects.get()
+        self.client.force_login(self.comptes["Binta"].user)
+        for url in (reverse("mes_partages"), reverse("partage_accepter", args=[a.pk]), reverse("partage_creer", args=[self.riz.pk])):
+            self.assertNotContains(self.client.get(url), "Awa")
+        self.accepter()
+        a.refresh_from_db()
+        for moi, autre, cmd in (("Awa", "Binta", a.commande_initiateur), ("Binta", "Awa", a.commande_partenaire)):
+            self.client.cookies.clear()            # autre navigateur : sans le message affiché au client précédent
+            self.client.force_login(self.comptes[moi].user)
+            autre_cmd = a.commande_partenaire if cmd == a.commande_initiateur else a.commande_initiateur
+            for url in (reverse("mes_partages"), reverse("client_commande", args=[cmd.pk]), reverse("notifications")):
+                page = self.client.get(url)
+                self.assertNotContains(page, autre)
+                self.assertNotContains(page, autre_cmd.numero)
+            self.assertEqual(self.client.get(reverse("client_commande", args=[autre_cmd.pk])).status_code, 404)
+        self.client.force_login(self.chef)
+        page = self.client.get(reverse("partage_list"))
+        self.assertContains(page, "Awa-secret")
+        self.assertContains(page, "Binta-secret")
+        self.assertContains(self.client.get(reverse("commande_detail", args=[a.commande_initiateur_id])), "Binta-secret")
+
+    def test_un_seul_partenaire(self):
+        self.lancer()
+        self.accepter("Awa")                       # pas avec soi-même
+        self.assertEqual(Commande.objects.count(), 0)
+        self.accepter("Binta")
+        self.accepter("Celou")
+        self.assertEqual(Commande.objects.count(), 2)
+        self.assertEqual(AchatPartage.objects.get().partenaire, self.comptes["Binta"])
+
+    def test_quantites_et_livraison_refusees(self):
+        for q in ("0", "-1", "20", "25", "", "abc", "NaN", "Infinity"):
+            self.assertEqual(self.lancer(quantite=q).status_code, 200, q)
+        self.lancer(commune="")
+        self.lancer(accepte_cgv="")
+        self.assertEqual(AchatPartage.objects.count(), 0)
+
+    def test_une_demande_par_produit_et_limite_par_jour(self):
+        self.lancer()
+        self.lancer()
+        self.assertEqual(AchatPartage.objects.count(), 1)
+        for _ in range(4):
+            self.client.post(reverse("partage_annuler", args=[AchatPartage.objects.first().pk]))
+            self.lancer()
+        self.assertEqual(AchatPartage.objects.count(), AchatPartage.MAX_DEMANDES)
+
+    def test_stock_insuffisant_a_l_acceptation(self):
+        self.lancer()
+        Produit.objects.filter(pk=self.riz.pk).update(stock_initial=15)
+        self.accepter()
+        self.assertEqual(AchatPartage.objects.get().statut, AchatPartage.OUVERT)
+        self.assertEqual(Commande.objects.count(), 0)
+
+    def test_expiration(self):
+        self.lancer()
+        AchatPartage.objects.update(date_expiration=timezone.now() - timedelta(minutes=1))
+        self.accepter()
+        self.assertEqual(AchatPartage.objects.get().statut, AchatPartage.EXPIRE)
+        self.assertEqual(Commande.objects.count(), 0)
+        self.assertEqual(self.comptes["Awa"].user.notifications.filter(titre__contains="expiré").count(), 1)
+
+    def test_retrait_et_droits(self):
+        self.lancer()
+        pk = AchatPartage.objects.get().pk
+        self.client.force_login(self.comptes["Binta"].user)
+        self.assertEqual(self.client.post(reverse("partage_annuler", args=[pk])).status_code, 404)
+        self.client.post(reverse("partage_gerer_annuler", args=[pk]))
+        self.assertRedirects(self.client.get(reverse("partage_list")), reverse("mon_profil"))
+        self.assertEqual(AchatPartage.objects.get().statut, AchatPartage.OUVERT)
+        self.client.force_login(self.chef)
+        self.client.post(reverse("partage_gerer_annuler", args=[pk]))
+        self.assertEqual(AchatPartage.objects.get().statut, AchatPartage.ANNULE)
+        self.accepter()
+        self.assertEqual(Commande.objects.count(), 0)
+
+    def test_annulation_d_une_part_garde_l_autre_et_previent_l_admin(self):
+        self.lancer()
+        self.accepter()
+        a = AchatPartage.objects.get()
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("client_annuler", args=[a.commande_partenaire_id]))
+        a.commande_partenaire.refresh_from_db()
+        a.commande_initiateur.refresh_from_db()
+        self.assertEqual(a.commande_partenaire.statut, Commande.ANNULEE)
+        self.assertEqual(a.commande_initiateur.statut, Commande.CONFIRMEE)
+        self.assertIn("Awa-secret", next(m.body for m in mail.outbox if m.to == ["chef@exemple.test"]))
+
+    def test_admin_peut_modifier_une_commande_sous_le_minimum(self):
+        self.lancer()
+        self.accepter()
+        cmd = AchatPartage.objects.get().commande_initiateur
+        ligne = cmd.lignes.get()
+        self.client.force_login(self.chef)
+        self.client.post(reverse("commande_update", args=[cmd.pk]), {
+            "client": cmd.client_id, "date": cmd.date.isoformat(), "statut": cmd.statut, "adresse_livraison": "Lambanyi",
+            "notes": "", "lignes-TOTAL_FORMS": 1, "lignes-INITIAL_FORMS": 1, "lignes-MIN_NUM_FORMS": 1,
+            "lignes-MAX_NUM_FORMS": 1000, "lignes-0-id": ligne.pk, "lignes-0-commande": cmd.pk,
+            "lignes-0-produit": self.riz.pk, "lignes-0-quantite": "8", "lignes-0-prix_unitaire": "1000"})
+        cmd.refresh_from_db()
+        self.assertEqual(cmd.adresse_livraison, "Lambanyi")
+
+    def test_part_a_prendre_affichee_sur_le_produit(self):
+        url = reverse("boutique")
+        self.assertNotContains(self.client.get(url), "Achat partagé en cours")
+        self.lancer()
+        accepter = reverse("partage_accepter", args=[AchatPartage.objects.get().pk])
+        mienne = self.client.get(url)
+        self.assertContains(mienne, "Votre demande est en cours")
+        self.assertNotContains(mienne, accepter)
+        self.client.logout()
+        for page in (self.client.get(url), self.client.get(url, {"offre": "partage"})):
+            self.assertContains(page, "Achat partagé en cours")
+            self.assertContains(page, accepter)
+            self.assertNotContains(page, "Awa")
+        self.accepter()
+        self.assertNotContains(self.client.get(url), "Achat partagé en cours")
+
+    def test_delais_d_annulation_ouverts_une_fois_apres_paiement(self):
+        self.lancer()
+        self.accepter()
+        pk = AchatPartage.objects.get().commande_partenaire_id
+        recu = reverse("client_commande", args=[pk])
+        self.assertNotContains(self.client.get(recu), "J'ai compris")
+        page = self.client.post(reverse("client_payer", args=[pk]), {"mode": "especes"}, follow=True)
+        self.assertContains(page, "J'ai compris")
+        self.assertContains(page, "getElementById('modal-annulation')).show()")
+        self.assertNotContains(self.client.get(recu), "J'ai compris")
+
+
+class AdresseTests(SimpleTestCase):
+    def test_composer_puis_decouper(self):
+        for parts in (("Kipé", "rue RO-25", "face à la mosquée"), ("Kipé", "", "marché"), ("Kipé", "villa 12", ""),
+                      ("Kipé", "", ""), ("Cité douane", "", ""), ("Cité douane", "villa 3", "")):
+            self.assertEqual(tuple(livraison.decouper_adresse(livraison.composer_adresse(*parts), "ratoma").values()), parts)
+        self.assertEqual(livraison.composer_adresse("", "rue 1", "marché"), "")
+        self.assertLessEqual(len(livraison.composer_adresse("a" * 300, "b" * 300, "c" * 300)), 255)
+
+    def test_anciennes_adresses_libres(self):
+        for texte, attendu in (("sonfonia", ("Sonfonia", "", "")), ("Kipé, rue 12", ("Kipé", "rue 12", "")),
+                               ("En face du marché, porte bleue", ("", "En face du marché, porte bleue", "")), ("", ("", "", ""))):
+            self.assertEqual(tuple(livraison.decouper_adresse(texte, "ratoma").values()), attendu)
+
+    def test_lire_le_formulaire(self):
+        self.assertEqual(livraison.lire_adresse({"quartier": "autre", "quartier_autre": "Cité douane", "rue": "", "repere": "pont"}, "adresse"),
+                         "Cité douane · Repère : pont")
+        self.assertEqual(livraison.lire_adresse({"quartier": "", "rue": "x"}, "adresse"), "")
+        self.assertEqual(livraison.lire_adresse({"adresse": " Kipé "}, "adresse"), "Kipé")
+        self.assertEqual(set(livraison.QUARTIERS), set(dict(livraison.COMMUNES)))
+
+
+class BoutiqueTests(TestCase):
+    def setUp(self):
+        cat = Categorie.objects.create(nom="Céréales")
+        self.riz, self.mil, self.ble = [Produit.objects.create(nom=n, categorie=cat, prix_vente=p, stock_initial=50)
+                                        for n, p in (("Riz", 900), ("Mil", 1000), ("Ble", 500))]
+        now = timezone.now()
+        promo = Promotion.objects.create(nom="Solde", remise=80, date_debut=now - timedelta(days=1), date_fin=now + timedelta(days=1))
+        promo.produits.add(self.mil)            # 1000 -> 200
+
+    def noms(self, **params):
+        return [p.nom for p in self.client.get(reverse("boutique"), params).context["page"]]
+
+    def test_tris_et_offres(self):
+        self.assertEqual(self.noms(tri="prix"), ["Mil", "Ble", "Riz"])
+        self.assertEqual(self.noms(tri="-prix"), ["Riz", "Ble", "Mil"])
+        self.assertEqual(self.noms(offre="promo"), ["Mil"])
+        self.assertEqual(self.noms(offre="partage"), [])
+        cmd = Commande.objects.create(client=Client.objects.create(nom="A"))
+        LigneCommande.objects.create(commande=cmd, produit=self.riz, quantite=1, prix_unitaire=1)
+        self.assertEqual(self.noms(tri="ventes"), ["Riz", "Ble", "Mil"])
+
+    def test_parametres_inconnus(self):
+        for params in ({"categorie": "abc"}, {"categorie": "999999"}, {"tri": "x"}, {"offre": "x"}):
+            self.assertEqual(self.client.get(reverse("boutique"), params).status_code, 200, params)
+
+
+class RayonEmojiTests(TestCase):
+    def test_image_du_rayon_d_apres_son_nom(self):
+        for nom, attendu in (("Alimentation Animale", "🐄"), ("Céréales", "🌾"), ("Légumes", "🥬"),
+                             ("Légumineuses & oléagineux", "🫘"), ("Produits d'élevage", "🥚"), ("Divers", "🧺")):
+            self.assertEqual(Categorie.objects.create(nom=nom).emoji, attendu, nom)
+        self.assertEqual(self.client.get("/boutique/").status_code, 200)

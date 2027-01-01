@@ -69,6 +69,12 @@ EMOJIS_ICONES = {
     "bi-egg": "🥚", "bi-water": "🐟", "bi-hexagon": "🍯", "bi-droplet": "🫗", "bi-fire": "🌶️",
     "bi-tree": "🌱", "bi-flower3": "🌿", "bi-tools": "🛠️", "bi-leaf": "🍃",
 }
+# Illustration d'un rayon d'après son nom ; à défaut, celle de son icône.
+EMOJIS_RAYONS = [
+    ("animal", "🐄"), ("betail", "🐄"), ("elevage", "🥚"), ("volaille", "🐔"), ("poisson", "🐟"), ("viande", "🥩"),
+    ("legumineuse", "🫘"), ("oleagineux", "🥜"), ("legume", "🥬"), ("fruit", "🥭"), ("cereale", "🌾"),
+    ("tubercule", "🍠"), ("huile", "🧈"), ("epice", "🌶️"), ("semence", "🌱"), ("intrant", "🌱"), ("boisson", "🧃"),
+]
 
 
 class Categorie(models.Model):
@@ -88,6 +94,11 @@ class Categorie(models.Model):
     def save(self, *args, **kwargs):
         self.icone = icone_auto(self.nom, self.description)
         super().save(*args, **kwargs)
+
+    @property
+    def emoji(self):
+        nom = _normaliser(self.nom)
+        return next((e for mot, e in EMOJIS_RAYONS if mot in nom), EMOJIS_ICONES.get(self.icone, "🧺"))
 
     def get_absolute_url(self):
         return reverse("categorie_detail", args=[self.pk])
@@ -439,33 +450,41 @@ class Notification(models.Model):
     def __str__(self):
         return self.titre
 
-    ICONES = {"commande": ("bi-cart-check", "#fef3c7", "#b45309"), "validation": ("bi-check2-circle", "#e4f3e2", "#2f7d33"),
-              "paiement": ("bi-wallet2", "#e0f2fe", "#0369a1"), "refus": ("bi-x-circle", "#fee2e2", "#b91c1c"),
-              "info": ("bi-info-circle", "#f1f5f9", "#475569")}
+    ICONES = {"commande": ("bi-cart-check", "#e8edf8", "#203d82"), "validation": ("bi-check2-circle", "#e4f3e2", "#2f7d33"),
+              "paiement": ("bi-wallet2", "#e4f3e2", "#2f7d33"), "refus": ("bi-x-circle", "#fbe9ea", "#d1262e"),
+              "info": ("bi-info-circle", "#e8edf8", "#203d82")}
 
     @property
     def style(self):
         return self.ICONES.get(self.type, self.ICONES["info"])
 
     @classmethod
-    def aux_admins(cls, titre, message="", lien="", type="info", client=None, details=()):
-        """Cloche + email. « client » et « details » (lignes de texte) complètent seulement l'email."""
+    def aux_admins(cls, titre, message="", lien="", type="info", client=None, details=(), email=True):
+        """Cloche + email (sauf email=False). « client » et « details » (lignes de texte) complètent seulement l'email."""
         from django.contrib.auth import get_user_model
         from .courriels import envoyer_aux_admins
         admins = list(get_user_model().objects.filter(is_staff=True, is_active=True))
         cls.objects.bulk_create([cls(destinataire=u, titre=titre[:150], message=message[:255], lien=lien, type=type)
                                  for u in admins])
-        envoyer_aux_admins(admins, titre, message, lien, client, details)
+        if email:
+            envoyer_aux_admins(admins, titre, message, lien, client, details)
 
     @classmethod
-    def au_client(cls, client, titre, message="", lien="", type="info", details=()):
-        """Cloche (si le client a un compte) + email. « details » complète seulement l'email."""
+    def au_client(cls, client, titre, message="", lien="", type="info", details=(), email=True):
+        """Cloche (si le client a un compte) + email (sauf email=False). « details » complète seulement l'email."""
         from .courriels import envoyer_au_client
         if not client:
             return
         if client.user_id:
             cls.objects.create(destinataire_id=client.user_id, titre=titre[:150], message=message[:255], lien=lien, type=type)
-        envoyer_au_client(client, titre, message, lien, details)
+        if email:
+            envoyer_au_client(client, titre, message, lien, details)
+
+    @classmethod
+    def aux_clients(cls, clients, titre, message="", lien="", type="info"):
+        """Même annonce à plusieurs clients ayant un compte : cloche seulement, jamais d'email."""
+        cls.objects.bulk_create([cls(destinataire_id=c.user_id, titre=titre[:150], message=message[:255], lien=lien, type=type)
+                                 for c in clients])
 
 
 class Promotion(models.Model):
@@ -615,3 +634,71 @@ class LigneAbonnement(models.Model):
 
     class Meta:
         unique_together = [("abonnement", "produit")]
+
+
+class AchatPartage(models.Model):
+    """Deux clients se partagent la quantité minimum d'un produit, sans jamais savoir qui est l'autre.
+
+    Seul le personnel voit les deux noms : ne jamais passer « initiateur » ou « partenaire » à une page
+    ou à un message destiné à l'autre client.
+    """
+    OUVERT, COMPLET, ANNULE, EXPIRE = "ouvert", "complet", "annule", "expire"
+    STATUTS = [(OUVERT, "En recherche"), (COMPLET, "Complet"), (ANNULE, "Annulé"), (EXPIRE, "Expiré")]
+    DUREE_JOURS = 7           # durée de recherche d'un partenaire
+    DELAI_LIVRAISON = 2       # les deux parts sont livrées 2 jours après l'accord
+    MAX_DEMANDES = 3          # par client : demandes ouvertes, et demandes lancées en 24 h
+
+    produit = models.ForeignKey(Produit, on_delete=models.CASCADE, related_name="partages", verbose_name="Produit")
+    quantite_totale = models.DecimalField("Quantité à atteindre", max_digits=14, decimal_places=2)
+    quantite = models.DecimalField("Part de l'initiateur", max_digits=14, decimal_places=2)
+    prix_unitaire = models.DecimalField("Prix unitaire (fixé au lancement)", max_digits=14, decimal_places=2)
+    statut = models.CharField("Statut", max_length=10, choices=STATUTS, default=OUVERT)
+    initiateur = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="partages_lances")
+    partenaire = models.ForeignKey(Client, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="partages_acceptes")
+    # Livraison de l'initiateur (celle du partenaire est enregistrée directement dans sa commande)
+    creneau = models.CharField("Créneau", max_length=20, choices=livraison.CRENEAUX)
+    commune = models.CharField("Commune (Conakry)", max_length=20, choices=livraison.COMMUNES)
+    adresse = models.CharField("Adresse de livraison", max_length=255)
+    commande_initiateur = models.OneToOneField(Commande, on_delete=models.SET_NULL, null=True, blank=True,
+                                               related_name="partage_lance")
+    commande_partenaire = models.OneToOneField(Commande, on_delete=models.SET_NULL, null=True, blank=True,
+                                               related_name="partage_accepte")
+    date_creation = models.DateTimeField("Lancé le", default=timezone.now)
+    date_expiration = models.DateTimeField("Expire le")
+    date_accord = models.DateTimeField("Accepté le", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-date_creation", "-id"]
+        indexes = [models.Index(fields=["statut", "date_expiration"])]
+        verbose_name = "Achat partagé"
+        verbose_name_plural = "Achats partagés"
+
+    def __str__(self):
+        return f"Achat partagé #{self.pk} · {self.produit}"
+
+    @classmethod
+    def ouverts(cls):
+        return cls.objects.filter(statut=cls.OUVERT, date_expiration__gt=timezone.now(), produit__actif=True)
+
+    @classmethod
+    def de_la_commande(cls, commande):
+        """L'achat partagé dont vient cette commande, ou None."""
+        return cls.objects.filter(models.Q(commande_initiateur=commande) | models.Q(commande_partenaire=commande)) \
+            .select_related("commande_initiateur", "commande_partenaire", "initiateur", "partenaire").first()
+
+    @property
+    def quantite_restante(self):
+        return self.quantite_totale - self.quantite
+
+    @property
+    def montant(self):
+        return (self.quantite * self.prix_unitaire).quantize(Decimal("0.01"))
+
+    @property
+    def montant_restant(self):
+        return (self.quantite_restante * self.prix_unitaire).quantize(Decimal("0.01"))
+
+    @property
+    def pourcentage(self):
+        return round(self.quantite * 100 / self.quantite_totale) if self.quantite_totale else 0

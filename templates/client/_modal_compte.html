@@ -1,46 +1,68 @@
-{% if not user.is_authenticated %}
+{% load static %}{% if not user.is_authenticated %}
 <div class="modal fade" id="modal-compte" tabindex="-1" aria-labelledby="modal-compte-titre" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-compte">
     <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title fw-bold" id="modal-compte-titre">Se connecter</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      <div class="compte-visuel">
+        <img src="{% static 'img/logo-blanc.png' %}" alt="Azirate">
+        <p class="accroche">Le marché de Conakry, livré chez vous</p>
+        <ul>
+          <li><i class="bi bi-bag-check"></i> Suivez vos commandes et vos reçus</li>
+          <li><i class="bi bi-people"></i> Partagez un achat à deux</li>
+          <li><i class="bi bi-arrow-repeat"></i> Recevez vos produits par abonnement</li>
+        </ul>
+        <div class="etal" aria-hidden="true"><span>🍍</span><span>🍌</span><span>🥬</span><span>🌽</span><span>🥭</span><span>🍅</span><span>🥕</span></div>
       </div>
-      <div class="modal-body pt-3">
-        <!-- Connexion -->
-        <form method="post" action="{% url 'login' %}" class="volet" data-volet="connexion" novalidate>{% csrf_token %}
-          <input type="hidden" name="next"><input type="hidden" name="page" value="{% if not request.GET.compte %}{{ request.get_full_path }}{% endif %}">
-          <div class="alert alert-danger small d-none erreur-globale"></div>
-          <label class="form-label fw-semibold" for="mc-ident">Email ou nom d'utilisateur</label>
-          <input type="text" name="username" id="mc-ident" class="form-control mb-3" placeholder="vous@exemple.com" autocomplete="username" required>
-          <label class="form-label fw-semibold" for="mc-mdp">Mot de passe</label>
-          <div class="input-group mb-4">
-            <input type="password" name="password" id="mc-mdp" class="form-control" placeholder="••••••••" autocomplete="current-password" required>
-            <button type="button" class="btn btn-outline-secondary voir-mdp" title="Afficher"><i class="bi bi-eye"></i></button>
+      <div class="compte-formulaires">
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+        <div class="compte-tete">
+          <h2 id="modal-compte-titre">Bon retour !</h2>
+          <p id="modal-compte-texte">Connectez-vous pour commander et suivre vos livraisons.</p>
+          <div class="compte-onglets" role="tablist" aria-label="Compte client">
+            <button type="button" role="tab" id="onglet-connexion" aria-controls="volet-connexion" data-onglet="connexion" aria-selected="true">Se connecter</button>
+            <button type="button" role="tab" id="onglet-inscription" aria-controls="volet-inscription" data-onglet="inscription" aria-selected="false">Créer un compte</button>
           </div>
-          <div class="pied-compte"><button type="button" class="btn btn-link px-0" data-onglet="inscription">Créer un compte</button>
-            <button class="btn btn-success"><i class="bi bi-box-arrow-in-right"></i> Se connecter</button></div>
+        </div>
+        <div class="modal-body">
+        <!-- Connexion -->
+        <form method="post" action="{% url 'login' %}" class="volet" id="volet-connexion" role="tabpanel" aria-labelledby="onglet-connexion" data-volet="connexion" novalidate>{% csrf_token %}
+          <input type="hidden" name="next"><input type="hidden" name="page" value="{% if not request.GET.compte %}{{ request.get_full_path }}{% endif %}">
+          <div class="alert alert-danger small d-none erreur-globale" role="alert"></div>
+          <div class="d-grid gap-3">
+            <div class=""><label class="form-label" for="mc-ident">Email ou nom d'utilisateur</label>
+              <div class="champ"><i class="bi bi-person" aria-hidden="true"></i><input type="text" name="username" id="mc-ident" class="form-control" placeholder="vous@exemple.com" autocomplete="username" required><div class="invalid-feedback" data-pour="username"></div></div></div>
+            <div class=""><label class="form-label" for="mc-mdp">Mot de passe</label>
+              <div class="champ"><i class="bi bi-lock" aria-hidden="true"></i><input type="password" name="password" id="mc-mdp" class="form-control" placeholder="Votre mot de passe" autocomplete="current-password" required><button type="button" class="voir-mdp" aria-label="Afficher le mot de passe" aria-pressed="false"><i class="bi bi-eye"></i></button><div class="invalid-feedback" data-pour="password"></div></div></div>
+          </div>
+          <button class="btn btn-success btn-compte">Se connecter <i class="bi bi-arrow-right"></i></button>
+          <p class="compte-bascule">Nouveau client ? <button type="button" data-onglet="inscription">Créer un compte</button></p>
         </form>
 
         <!-- Inscription : toujours un compte client -->
-        <form method="post" action="{% url 'inscription' %}" class="volet d-none" data-volet="inscription" novalidate>{% csrf_token %}
+        <form method="post" action="{% url 'inscription' %}" class="volet d-none" id="volet-inscription" role="tabpanel" aria-labelledby="onglet-inscription" data-volet="inscription" novalidate>{% csrf_token %}
           <input type="hidden" name="next"><input type="hidden" name="page" value="{% if not request.GET.compte %}{{ request.get_full_path }}{% endif %}">
-          <div class="alert alert-success-subtle small py-2 mb-3"><i class="bi bi-person-check text-vert"></i> Créez votre <b>compte client</b> pour commander et suivre vos commandes.</div>
-          <div class="alert alert-danger small d-none erreur-globale"></div>
-          <div class="row g-2">
-            <div class="col-12"><label class="form-label small fw-semibold">Nom complet ou raison sociale *</label><input name="nom" class="form-control" autocomplete="name"><div class="invalid-feedback" data-pour="nom"></div></div>
-            <div class="col-sm-6"><label class="form-label small fw-semibold">Vous êtes</label>
-              <select name="type_client" class="form-select">{% for k, l in types_client %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
-            <div class="col-sm-6"><label class="form-label small fw-semibold">Téléphone *</label><input name="telephone" class="form-control" placeholder="+224 …" autocomplete="tel"><div class="invalid-feedback" data-pour="telephone"></div></div>
-            <div class="col-sm-6"><label class="form-label small fw-semibold">Email *</label><input name="email" type="email" class="form-control" autocomplete="email"><div class="invalid-feedback" data-pour="email"></div></div>
-            <div class="col-sm-6"><label class="form-label small fw-semibold">Ville *</label><input name="ville" class="form-control" value="Conakry"><div class="invalid-feedback" data-pour="ville"></div></div>
-            <div class="col-12"><label class="form-label small fw-semibold">Adresse de livraison</label><input name="adresse" class="form-control" placeholder="Quartier, rue, repère…"><div class="invalid-feedback" data-pour="adresse"></div></div>
-            <div class="col-sm-6"><label class="form-label small fw-semibold">Mot de passe *</label><input name="mot_de_passe" type="password" class="form-control" autocomplete="new-password" placeholder="8 caractères min."><div class="invalid-feedback" data-pour="mot_de_passe"></div></div>
-            <div class="col-sm-6"><label class="form-label small fw-semibold">Confirmation *</label><input name="confirmation" type="password" class="form-control" autocomplete="new-password"><div class="invalid-feedback" data-pour="confirmation"></div></div>
+          <div class="alert alert-danger small d-none erreur-globale" role="alert"></div>
+          <div class="row g-3">
+            <div class="col-12"><label class="form-label" for="mi-nom">Nom complet ou raison sociale *</label>
+              <div class="champ"><i class="bi bi-person" aria-hidden="true"></i><input type="text" name="nom" id="mi-nom" class="form-control" autocomplete="name" required><div class="invalid-feedback" data-pour="nom"></div></div></div>
+            <div class="col-sm-6"><label class="form-label" for="mi-type">Vous êtes</label>
+              <div class="champ"><i class="bi bi-briefcase" aria-hidden="true"></i><select name="type_client" id="mi-type" class="form-select">{% for k, l in types_client %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div></div>
+            <div class="col-sm-6"><label class="form-label" for="mi-tel">Téléphone *</label>
+              <div class="champ"><i class="bi bi-telephone" aria-hidden="true"></i><input type="tel" name="telephone" id="mi-tel" class="form-control" placeholder="+224 …" autocomplete="tel" required><div class="invalid-feedback" data-pour="telephone"></div></div></div>
+            <div class="col-sm-6"><label class="form-label" for="mi-email">Email *</label>
+              <div class="champ"><i class="bi bi-envelope" aria-hidden="true"></i><input type="email" name="email" id="mi-email" class="form-control" placeholder="vous@exemple.com" autocomplete="email" required><div class="invalid-feedback" data-pour="email"></div></div></div>
+            <div class="col-sm-6"><label class="form-label" for="mi-ville">Ville *</label>
+              <div class="champ"><i class="bi bi-geo-alt" aria-hidden="true"></i><input type="text" name="ville" id="mi-ville" class="form-control" value="Conakry" required><div class="invalid-feedback" data-pour="ville"></div></div></div>
+            <div class="col-12"><label class="form-label" for="mi-adresse">Adresse de livraison</label>
+              <div class="champ"><i class="bi bi-house" aria-hidden="true"></i><input type="text" name="adresse" id="mi-adresse" class="form-control" placeholder="Quartier, rue, repère…"><div class="invalid-feedback" data-pour="adresse"></div></div></div>
+            <div class="col-sm-6"><label class="form-label" for="mi-mdp">Mot de passe *</label>
+              <div class="champ"><i class="bi bi-lock" aria-hidden="true"></i><input type="password" name="mot_de_passe" id="mi-mdp" class="form-control" placeholder="8 caractères min." autocomplete="new-password" required><button type="button" class="voir-mdp" aria-label="Afficher le mot de passe" aria-pressed="false"><i class="bi bi-eye"></i></button><div class="invalid-feedback" data-pour="mot_de_passe"></div></div></div>
+            <div class="col-sm-6"><label class="form-label" for="mi-conf">Confirmation *</label>
+              <div class="champ"><i class="bi bi-lock" aria-hidden="true"></i><input type="password" name="confirmation" id="mi-conf" class="form-control" placeholder="Le même" autocomplete="new-password" required><button type="button" class="voir-mdp" aria-label="Afficher le mot de passe" aria-pressed="false"><i class="bi bi-eye"></i></button><div class="invalid-feedback" data-pour="confirmation"></div></div></div>
           </div>
-          <div class="pied-compte mt-4"><button type="button" class="btn btn-link px-0" data-onglet="connexion">J'ai déjà un compte</button>
-            <button class="btn btn-success"><i class="bi bi-person-plus"></i> Créer mon compte</button></div>
+          <button class="btn btn-success btn-compte">Créer mon compte <i class="bi bi-arrow-right"></i></button>
+          <p class="compte-bascule">Déjà client ? <button type="button" data-onglet="connexion">Se connecter</button></p>
         </form>
+        </div>
       </div>
     </div>
   </div>
@@ -51,7 +73,12 @@
   const modal = () => bootstrap.Modal.getOrCreateInstance(modalEl);
   function onglet(nom) {
     modalEl.querySelectorAll('.volet').forEach(v => v.classList.toggle('d-none', v.dataset.volet !== nom));
-    document.getElementById('modal-compte-titre').textContent = nom === 'connexion' ? 'Se connecter' : 'Créer un compte';
+    modalEl.querySelectorAll('[role=tab]').forEach(t => t.setAttribute('aria-selected', t.dataset.onglet === nom));
+    const [titre, texte] = nom === 'connexion' ? ['Bon retour !', 'Connectez-vous pour commander et suivre vos livraisons.']
+      : ['Bienvenue chez Azirate', 'Créez votre compte client en une minute.'];
+    document.getElementById('modal-compte-titre').textContent = titre;
+    document.getElementById('modal-compte-texte').textContent = texte;
+    modalEl.querySelector('.modal-body').scrollTop = 0;
     setTimeout(() => modalEl.querySelector(`.volet[data-volet="${nom}"] input:not([type=hidden])`)?.focus(), 200);
   }
   // Ouvrir le modal : tout élément [data-compte="connexion|inscription"]
@@ -62,7 +89,15 @@
     const t = e.target.closest('#modal-compte [data-onglet]');
     if (t) { e.preventDefault(); onglet(t.dataset.onglet); }
     const v = e.target.closest('#modal-compte .voir-mdp');
-    if (v) { const i = v.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; }
+    if (v) {
+      const i = v.parentElement.querySelector('input'), montrer = i.type === 'password';
+      i.type = montrer ? 'text' : 'password';
+      v.setAttribute('aria-pressed', montrer); v.firstElementChild.className = 'bi bi-eye' + (montrer ? '-slash' : '');
+    }
+  });
+  // Onglets au clavier : flèches gauche / droite
+  modalEl.querySelector('.compte-onglets').addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') onglet(e.target.dataset.onglet === 'connexion' ? 'inscription' : 'connexion');
   });
   // Envoi sans recharger la page, erreurs affichées sous chaque champ
   modalEl.querySelectorAll('.volet').forEach(form => form.addEventListener('submit', async e => {

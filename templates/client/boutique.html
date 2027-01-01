@@ -1,8 +1,32 @@
 {% extends "client/base_client.html" %}{% load ventes_extras %}
-{% block title %}Boutique{% endblock %}
+{% block title %}{{ rayon.nom|default:"Boutique" }}{% endblock %}
 {% block content %}
-{% if en_promo and not q and not categorie_active and page.number == 1 %}
-<section class="promos mb-4" aria-label="Promotions en cours">
+<div class="boutique">
+  <aside class="colonne-rayons" aria-label="Filtres">
+    <h6>Rayons</h6>
+    <a href="{% url 'boutique' %}" class="{% if not categorie_active and not offre %}active{% endif %}"><i class="puce bi bi-grid-fill"></i> Tous les produits</a>
+    {% for c in rayons %}<a href="?categorie={{ c.pk }}" class="{% if categorie_active == c.pk|stringformat:'s' %}active{% endif %}"><i class="puce" aria-hidden="true">{{ c.emoji }}</i> {{ c.nom }} <span>{{ c.n }}</span></a>{% endfor %}
+    <h6>Bonnes affaires</h6>
+    <a href="?offre=promo" class="rouge {% if offre == 'promo' %}active{% endif %}"><i class="puce bi bi-lightning-charge-fill"></i> Promotions {% if nb_promos %}<span>{{ nb_promos }}</span>{% endif %}</a>
+    <a href="?offre=partage" class="vert {% if offre == 'partage' %}active{% endif %}"><i class="puce bi bi-people-fill"></i> Achats partagés {% if nb_partages %}<span>{{ nb_partages }}</span>{% endif %}</a>
+  </aside>
+
+  <div class="colonne-produits">
+  {% if accueil %}
+    <section class="vitrine mb-3">
+      <div class="vitrine-principale">
+        <h1>Le marché de Conakry, livré chez vous</h1>
+        <p>Produits agricoles frais, directement des producteurs.</p>
+        <a href="#produits" class="btn btn-azirate">Voir les produits <i class="bi bi-arrow-right"></i></a>
+        <ul class="paiements" aria-label="Moyens de paiement"><li><i class="bi bi-phone"></i> Orange Money</li><li><i class="bi bi-phone"></i> MTN MoMo</li><li><i class="bi bi-cash-coin"></i> Espèces</li></ul>
+        <div class="etal" aria-hidden="true"><span>🍍</span><span>🍌</span><span>🥬</span><span>🌽</span><span>🥭</span><span>🍅</span><span>🥕</span></div>
+      </div>
+      <a href="?offre=promo" class="vitrine-carte rouge"><b>Promotions</b><span>{% if nb_promos %}{{ nb_promos }} produit{{ nb_promos|pluralize }}, jusqu'à <span class="text-nowrap">-{{ remise_max|qty }} %</span>{% else %}Bientôt de nouvelles offres{% endif %}</span><em>Voir les offres <i class="bi bi-arrow-right"></i></em><i class="bi bi-lightning-charge-fill rond"></i></a>
+      <a href="?offre=partage" class="vitrine-carte vert"><b>Achats partagés</b><span>{% if nb_partages %}{{ nb_partages }} en cours à compléter{% else %}Partagez la quantité minimum à deux{% endif %}</span><em>{% if nb_partages %}Prendre une part{% else %}Partager un achat{% endif %} <i class="bi bi-arrow-right"></i></em><i class="bi bi-people-fill rond"></i></a>
+    </section>
+
+    {% if en_promo %}
+    <section class="promos mb-3" aria-label="Promotions en cours">
   <div class="d-flex align-items-center justify-content-between mb-2">
     <h5 class="fw-bold mb-0 d-flex align-items-center gap-2"><span class="promos-ico"><i class="bi bi-lightning-charge-fill"></i></span> Promotions en cours
       <span class="badge rounded-pill badge-promo">{{ en_promo|length }}</span></h5>
@@ -22,8 +46,9 @@
                data-ajouter="{% url 'panier_ajouter' p.pk %}" data-retirer="{% url 'panier_retirer' p.pk %}"
                data-quantite="{{ p.quantite_min|stringformat:'s' }}" data-nom="{{ p.nom }}"
                {% if p.stock_calc > 0 %}role="button" tabindex="0" aria-pressed="{% if sel in panier %}true{% else %}false{% endif %}"{% endif %}>
-        <div class="promo-visuel" style="background:linear-gradient(135deg,{{ p.categorie.couleur }}14,{{ p.categorie.couleur }}33)">
+        <div class="promo-visuel">
           {% if p.image %}<img src="{{ p.image.url }}" alt="{{ p.nom }}" loading="lazy" draggable="false">{% else %}<span class="emoji">{{ p.emoji }}</span>{% endif %}
+          {% if p.partage and not p.partage.a_moi %}<span class="ruban-partage"><i class="bi bi-people-fill"></i> Part à prendre</span>{% endif %}
           <span class="promo-remise">-{{ p.promo.remise|qty }} %</span>
           <span class="coche-selection" aria-hidden="true"><i class="bi bi-check-lg"></i></span>
         </div>
@@ -52,68 +77,80 @@
     </div>
   </div>
 </section>
-{% endif %}
+    {% endif %}
 
-<div class="hero mb-4">
-  <span class="etiquette"><i class="bi bi-patch-check-fill"></i> Qualité locale garantie</span>
-  <h2 class="mb-2">Produits agricoles frais, du producteur au consommateur</h2>
-  <p class="mb-3 opacity-75" style="max-width:560px">Choisissez vos produits, indiquez les quantités et recevez immédiatement votre reçu. Votre commande est confirmée aussitôt et vous payez en toute simplicité.</p>
-  <div class="d-flex flex-wrap gap-3 small fw-semibold">
-    <span><i class="bi bi-1-circle-fill"></i> Je remplis mon panier</span>
-    <span><i class="bi bi-2-circle-fill"></i> Je commande et reçois mon reçu</span>
-    <span><i class="bi bi-3-circle-fill"></i> Je paie</span>
-    <span><i class="bi bi-4-circle-fill"></i> Je suis livré</span>
+    {% if a_partager %}
+    <section class="bloc-partages mb-3" aria-labelledby="titre-a-partager">
+      <div class="d-flex justify-content-between align-items-center mb-2"><h2 class="titre-bloc" id="titre-a-partager"><i class="bi bi-people-fill"></i> Un client cherche à partager</h2><a href="?offre=partage" class="fw-semibold small">Tout voir</a></div>
+      <div class="rangee-partages">
+      {% for a in a_partager %}
+        <a href="{% url 'partage_accepter' a.pk %}" class="carte-partage">
+          <span class="mini-vignette">{% if a.produit.image %}<img src="{{ a.produit.image.url }}" alt="" loading="lazy">{% else %}{{ a.produit.emoji }}{% endif %}</span>
+          <span class="corps"><b>{{ a.produit.nom }}</b><span>Prenez {{ a.quantite_restante|qty }} {{ a.produit.unite }}</span><strong>{{ a.montant_restant|money }}</strong></span>
+        </a>
+      {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+  {% endif %}
+
+  <div class="barre-resultats" id="produits">
+    <h2 class="titre-bloc">{% if q %}Résultats pour « {{ q }} »{% if rayon %} dans {{ rayon.nom }}{% endif %}{% elif rayon %}{{ rayon.nom }}{% elif offre == 'promo' %}Promotions{% elif offre == 'partage' %}Achats partagés en cours{% else %}Tous les produits{% endif %}
+      <small>{{ page.paginator.count }} produit{{ page.paginator.count|pluralize }}</small></h2>
+    <form method="get" class="tri">
+      {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}{% if categorie_active %}<input type="hidden" name="categorie" value="{{ categorie_active }}">{% endif %}{% if offre %}<input type="hidden" name="offre" value="{{ offre }}">{% endif %}
+      <label for="tri">Trier par</label>
+      <select name="tri" id="tri" class="form-select form-select-sm" onchange="this.form.submit()">{% for k, l in tris %}<option value="{{ k }}" {% if tri == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+      <noscript><button class="btn btn-sm btn-success">OK</button></noscript>
+    </form>
   </div>
-</div>
 
-<div class="chips mb-4">
-  <a href="?{% if q %}q={{ q }}{% endif %}" class="chip {% if not categorie_active %}active{% endif %}"><i class="bi bi-grid"></i> Tout</a>
-  {% for c in categories %}<a href="?categorie={{ c.pk }}{% if q %}&q={{ q }}{% endif %}" class="chip {% if categorie_active == c.pk|stringformat:'s' %}active{% endif %}"><i class="bi {{ c.icone }}"></i> {{ c.nom }} <span class="badge rounded-pill">{{ c.n }}</span></a>{% endfor %}
-</div>
-
-{% if q %}<p class="text-muted">Résultats pour « <b>{{ q }}</b> » · <a href="?">effacer</a></p>{% endif %}
-
-<div class="row g-4">
-{% for p in page %}
-  <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
-    <div class="card produit-card grille {% if p.pk|stringformat:'s' in panier %}selectionne{% endif %}" data-pid="{{ p.pk }}" data-retirer="{% url 'panier_retirer' p.pk %}">
-      <div class="vignette" style="background:linear-gradient(135deg,{{ p.categorie.couleur }}12,{{ p.categorie.couleur }}30)">
-        {% if p.image %}<img src="{{ p.image.url }}" alt="{{ p.nom }}" loading="lazy">{% else %}<span class="emoji">{{ p.emoji }}</span>{% endif %}
+  <div class="grille-produits">
+  {% for p in page %}
+    <article class="produit-card grille {% if p.pk|stringformat:'s' in panier %}selectionne{% endif %}{% if p.stock_calc <= 0 %} epuise{% endif %}" data-pid="{{ p.pk }}" data-retirer="{% url 'panier_retirer' p.pk %}">
+      <div class="vignette">
+        {% if p.image %}<img src="{{ p.image.url }}" alt="{{ p.nom }}" loading="lazy">{% else %}<span class="emoji" aria-hidden="true">{{ p.emoji }}</span>{% endif %}
         {% if p.promo %}<span class="promo-remise">-{{ p.promo.remise|qty }} %</span>{% endif %}
-        <span class="etiquette-cat"><span class="pastille" style="background:{{ p.categorie.couleur }}"></span>{{ p.categorie }}</span>
-        {% if p.stock_calc <= 0 %}<span class="etiquette-etat badge badge-soft badge-soft-secondary">Rupture</span>
-        {% endif %}
+        {% if p.partage and p.stock_calc > 0 %}<span class="ruban-partage"><i class="bi bi-people-fill"></i> {% if p.partage.a_moi %}Ma demande{% else %}Part à prendre{% endif %}</span>{% endif %}
         <span class="coche-selection" aria-hidden="true"><i class="bi bi-check-lg"></i></span>
       </div>
-      <div class="card-body d-flex flex-column">
-        <h6 class="mb-1">{{ p.nom }}</h6>
-        <div class="small text-muted mb-2" style="min-height:2.4em">{{ p.description|truncatechars:70 }}</div>
-        {% if p.promo %}
-        <div class="prix mb-1 text-promo">{{ p.prix_promo|money:"" }}<small class="text-muted fw-semibold" style="font-size:.72rem"> GNF / {{ p.get_unite_display|lower }}</small>
-          <s class="small text-muted fw-normal ms-1">{{ p.prix_vente|money:"" }}</s></div>
-        {% else %}
-        <div class="prix mb-1">{{ p.prix_vente|money:"" }}<small class="text-muted fw-semibold" style="font-size:.72rem"> GNF / {{ p.get_unite_display|lower }}</small></div>
-        {% endif %}
-        <div class="small text-muted mb-3"><i class="bi bi-info-circle"></i> Minimum : <b>{{ p.quantite_min|qty }} {{ p.unite }}</b></div>
+      <div class="corps">
+        <h3 title="{{ p.nom }}">{{ p.nom }}</h3>
+        <div class="prix {% if p.promo %}text-promo{% endif %}">{% if p.promo %}{{ p.prix_promo|money:"" }}{% else %}{{ p.prix_vente|money:"" }}{% endif %}<small> GNF / {{ p.unite }}</small></div>
+        {% if p.promo %}<div class="ancien-prix">Avant <s>{{ p.prix_vente|money }}</s></div>{% endif %}
+        <div class="infos">Minimum {{ p.quantite_min|qty }} {{ p.unite }}{% if p.sorties > 0 %} · {{ p.sorties|qty }} {{ p.unite }} vendus{% endif %}</div>
+        {% if p.stock_calc > 0 and p.stock_calc <= p.seuil_alerte %}<div class="stock-bas">Plus que {{ p.stock_calc|qty }} {{ p.unite }}</div>{% endif %}
+
         {% if p.stock_calc > 0 %}
-        <form method="post" action="{% url 'panier_ajouter' p.pk %}" class="ajout-panier mt-auto d-flex gap-2">{% csrf_token %}
-          <input type="hidden" name="suivant" value="{{ request.get_full_path }}">
-          <div class="input-group input-group-sm qte">
-            <button type="button" class="btn btn-outline-secondary moins" aria-label="Moins"><i class="bi bi-dash"></i></button>
-            <input type="number" name="quantite" class="form-control text-center" value="{{ p.quantite_min|qty }}" min="{{ p.quantite_min|stringformat:'s' }}" step="any" max="{{ p.stock_calc|stringformat:'s' }}" data-min="{{ p.quantite_min|stringformat:'s' }}" aria-label="Quantité">
-            <button type="button" class="btn btn-outline-secondary plus" aria-label="Plus"><i class="bi bi-plus"></i></button>
-          </div>
-          <button class="btn btn-success btn-sm flex-shrink-0 btn-selection" title="Sélectionner ce produit"><i class="bi bi-plus-lg"></i><i class="bi bi-check-lg"></i></button>
-        </form>
-        {% else %}<button class="btn btn-light btn-sm mt-auto" disabled>Indisponible</button>{% endif %}
+          {% if p.partage %}{% with a=p.partage %}
+          <a href="{% if a.a_moi %}{% url 'mes_partages' %}{% else %}{% url 'partage_accepter' a.pk %}{% endif %}" class="partage-produit">
+            <b>{% if a.a_moi %}Votre demande est en cours{% else %}Achat partagé en cours{% endif %}</b>
+            <span class="jauge" aria-hidden="true"><span style="width:{{ a.pourcentage }}%"></span></span>
+            {% if a.a_moi %}<span>{{ a.quantite|qty }} sur {{ a.quantite_totale|qty }} {{ p.unite }}, en attente d'un client</span>
+            {% else %}<span>Prenez {{ a.quantite_restante|qty }} {{ p.unite }} pour {{ a.montant_restant|money }} <i class="bi bi-arrow-right"></i></span>{% endif %}
+          </a>{% endwith %}{% endif %}
+          <form method="post" action="{% url 'panier_ajouter' p.pk %}" class="ajout-panier">{% csrf_token %}
+            <input type="hidden" name="suivant" value="{{ request.get_full_path }}">
+            <div class="input-group input-group-sm qte">
+              <button type="button" class="btn moins" aria-label="Moins"><i class="bi bi-dash"></i></button>
+              <input type="number" name="quantite" class="form-control text-center" value="{{ p.quantite_min|stringformat:'s' }}" min="{{ p.quantite_min|stringformat:'s' }}" step="any" max="{{ p.stock_calc|stringformat:'s' }}" data-min="{{ p.quantite_min|stringformat:'s' }}" aria-label="Quantité de {{ p.nom }}">
+              <button type="button" class="btn plus" aria-label="Plus"><i class="bi bi-plus"></i></button>
+            </div>
+            <button class="btn-selection"><span class="txt-ajouter"><i class="bi bi-cart-plus"></i> Ajouter</span><span class="txt-ajoute"><i class="bi bi-check-lg"></i> Dans le panier</span><span class="txt-maj">Mettre à jour</span></button>
+          </form>
+          {% if not p.partage and p.quantite_min > 1 and p.stock_calc >= p.quantite_min %}<a href="{% url 'partage_creer' p.pk %}" class="lien-partager"><i class="bi bi-people"></i> Moins de {{ p.quantite_min|qty }} {{ p.unite }} ? Partager</a>{% endif %}
+        {% else %}<div class="rupture-texte">Rupture de stock</div>{% endif %}
       </div>
-    </div>
+    </article>
+  {% empty %}
+    <div class="aucun-produit"><i class="bi bi-search"></i>
+      <p>{% if offre == 'partage' %}Aucun achat partagé en cours. Choisissez un produit, puis « Partager » pour lancer le vôtre.{% elif offre == 'promo' %}Aucune promotion en ce moment.{% else %}Aucun produit ne correspond. Essayez un autre mot ou un autre rayon.{% endif %}</p>
+      <a href="{% url 'boutique' %}" class="btn btn-success">Voir tous les produits</a></div>
+  {% endfor %}
   </div>
-{% empty %}
-  <div class="col-12 text-center text-muted py-5"><i class="bi bi-basket fs-1 d-block"></i>Aucun produit trouvé.</div>
-{% endfor %}
+  {% include "ventes/_pagination.html" with page_obj=page %}
+  </div>
 </div>
-{% include "ventes/_pagination.html" with page_obj=page %}
 {% endblock %}
 
 {% block scripts %}
@@ -213,6 +250,7 @@ document.querySelectorAll('.ajout-panier').forEach(f => {
   const carte = f.closest('.produit-card');
   const champ = f.querySelector('[name=quantite]'), min = parseFloat(champ.dataset.min) || 1;
   const pas = min >= 1 ? 1 : min;
+  champ.value = +parseFloat(champ.value);      // 20 au lieu de 20.00
   let quantiteModifiee = false;
   const modifiee = () => { quantiteModifiee = true; carte.classList.add('qte-modifiee'); };
   f.querySelector('.plus').onclick = () => { champ.value = +(parseFloat(champ.value || 0) + pas).toFixed(2); modifiee(); };

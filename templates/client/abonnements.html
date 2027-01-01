@@ -1,6 +1,7 @@
 {% extends "client/base_client.html" %}{% load ventes_extras %}
 {% block title %}Mes abonnements{% endblock %}
 {% block content %}
+{% include "client/_compte_nav.html" %}
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
   <h3 class="page-titre"><i class="bi bi-arrow-repeat"></i> Mes abonnements</h3>
   <a href="{% url 'boutique' %}" class="btn btn-success"><i class="bi bi-plus-lg"></i> Nouvel abonnement</a>
@@ -52,9 +53,7 @@
           <select name="jour_mois" class="form-select form-select-sm">{% for j in jours_mois %}<option value="{{ j }}" {% if a.jour_mois == j %}selected{% endif %}>Le {{ j }}</option>{% endfor %}</select></div>
         <div class="col-md-4"><label class="form-label small mb-1">Créneau</label>
           <select name="creneau" class="form-select form-select-sm">{% for k, l in creneaux %}<option value="{{ k }}" {% if a.creneau == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-        <div class="col-md-4"><label class="form-label small mb-1">Commune (Conakry)</label>
-          <select name="commune" class="form-select form-select-sm">{% for k, l in communes %}<option value="{{ k }}" {% if a.commune == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-        <div class="col-md-8"><label class="form-label small mb-1">Adresse</label><input name="adresse" class="form-control form-control-sm" value="{{ a.adresse }}"></div>
+        <div class="col-12">{% champs_adresse a.commune a.adresse prefixe=a.pk|stringformat:"d-" petit=True %}</div>
       </div>
       <div class="small fw-semibold mt-3 mb-1">Quantités</div>
       {% for l in a.lignes.all %}
@@ -74,7 +73,7 @@
 </div></div>
 {% empty %}
 <div class="card"><div class="card-body text-center py-5">
-  <div style="font-size:3.5rem">🔁</div>
+  <span class="vide-icone" aria-hidden="true"><i class="bi bi-arrow-repeat"></i></span>
   <h5 class="fw-bold">Aucun abonnement</h5>
   <p class="text-muted">Remplissez votre panier, puis choisissez « Recevoir ce panier régulièrement » : chaque semaine ou chaque mois.</p>
   <a href="{% url 'boutique' %}" class="btn btn-success"><i class="bi bi-shop"></i> Aller à la boutique</a>
@@ -133,7 +132,8 @@
 {% endif %}
 {% endblock %}
 
-{% block scripts %}
+{% block scripts %}{% load static %}
+<script src="{% static 'js/adresse.js' %}?v=1"></script>
 <script>
 document.querySelectorAll('.form-abonnement').forEach(f => {
   const s = f.querySelector('.sel-frequence');

@@ -305,8 +305,9 @@ def abonnement_modifier(request, pk):
         ab.creneau = P["creneau"]
     if P.get("commune") in dict(livraison.COMMUNES):
         ab.commune = P["commune"]
-    if P.get("adresse", "").strip():
-        ab.adresse = P["adresse"].strip()[:255]
+    adresse = livraison.lire_adresse(P, "adresse")
+    if adresse and livraison.decouper_adresse(adresse, ab.commune) != livraison.decouper_adresse(ab.adresse, ab.commune):
+        ab.adresse = adresse
     # La date ne change que si le rythme change : sinon on recréerait une commande déjà générée
     # ou on annulerait une livraison sautée.
     if (ab.frequence, ab.jour_semaine, ab.jour_mois) != ancien_rythme:

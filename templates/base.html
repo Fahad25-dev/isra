@@ -9,15 +9,16 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-  <link href="{% static 'css/style.css' %}?v=18" rel="stylesheet">
+  <link href="{% static 'css/style.css' %}?v=25" rel="stylesheet">
+  <link href="{% static 'css/admin.css' %}?v=12" rel="stylesheet" media="screen">
   <link rel="icon" type="image/png" href="{% static 'img/icone.png' %}">
   {% block head %}{% endblock %}
 </head>
-<body>
+<body class="admin">
 {% with url=request.resolver_match.url_name %}
 <aside class="sidebar" id="sidebar">
   <a class="brand" href="{% url 'dashboard' %}">
-    <img src="{% static 'img/logo.png' %}" alt="Azirate" class="logo-img">
+    <img src="{% static 'img/logo-blanc.png' %}" alt="Azirate, tableau de bord" class="logo-img">
   </a>
 
   <div class="defile">
@@ -25,7 +26,7 @@
     <nav class="nav flex-column">
       <a class="nav-link {% if url == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}"><i class="bi bi-grid-1x2"></i> Tableau de bord</a>
       <a class="nav-link {% if url == 'notifications' %}active{% endif %}" href="{% url 'notifications' %}"><i class="bi bi-bell"></i> Notifications
-        {% if notifs_nb %}<span class="compteur" style="background:#e0e7ff;color:#4338ca">{{ notifs_nb }}</span>{% endif %}</a>
+        {% if notifs_nb %}<span class="compteur">{{ notifs_nb }}</span>{% endif %}</a>
       <a class="nav-link" href="{% url 'boutique' %}" target="_blank"><i class="bi bi-shop"></i> Site client <i class="bi bi-box-arrow-up-right ms-auto small"></i></a>
     </nav>
 
@@ -35,8 +36,9 @@
         {% if notif_nb_attente %}<span class="compteur">{{ notif_nb_attente }}</span>{% endif %}</a>
       <a class="nav-link {% if 'facture' in url %}active{% endif %}" href="{% url 'facture_list' %}"><i class="bi bi-receipt"></i> Factures</a>
       <a class="nav-link {% if 'paiement' in url %}active{% endif %}" href="{% url 'paiement_list' %}{% if notif_nb_paiements %}?statut=en_verification{% endif %}"><i class="bi bi-wallet2"></i> Paiements
-        {% if notif_nb_paiements %}<span class="compteur" style="background:#e0f2fe;color:#0369a1">{{ notif_nb_paiements }}</span>{% endif %}</a>
+        {% if notif_nb_paiements %}<span class="compteur">{{ notif_nb_paiements }}</span>{% endif %}</a>
       <a class="nav-link {% if 'abonnement' in url %}active{% endif %}" href="{% url 'abonnement_list' %}"><i class="bi bi-arrow-repeat"></i> Abonnements</a>
+      <a class="nav-link {% if 'partage' in url %}active{% endif %}" href="{% url 'partage_list' %}"><i class="bi bi-people-fill"></i> Achats partagés</a>
       <a class="nav-link {% if 'client' in url %}active{% endif %}" href="{% url 'client_list' %}"><i class="bi bi-people"></i> Clients</a>
     </nav>
 
@@ -45,13 +47,13 @@
       <a class="nav-link {% if 'categorie' in url %}active{% endif %}" href="{% url 'categorie_list' %}"><i class="bi bi-tags"></i> Catégories</a>
       <a class="nav-link {% if 'produit' in url %}active{% endif %}" href="{% url 'produit_list' %}"><i class="bi bi-basket2"></i> Produits</a>
       <a class="nav-link {% if 'promotion' in url %}active{% endif %}" href="{% url 'promotion_list' %}"><i class="bi bi-megaphone"></i> Promotions
-        {% if notif_nb_promos %}<span class="compteur" style="background:#fde8e9;color:#d1262e">{{ notif_nb_promos }}</span>{% endif %}</a>
+        {% if notif_nb_promos %}<span class="compteur">{{ notif_nb_promos }}</span>{% endif %}</a>
     </nav>
 
     <div class="menu-titre">Stock & achats</div>
     <nav class="nav flex-column">
       <a class="nav-link {% if url == 'stock' %}active{% endif %}" href="{% url 'stock' %}"><i class="bi bi-boxes"></i> État du stock
-        {% if notif_nb_alertes %}<span class="compteur" style="background:#fee2e2;color:#b91c1c">{{ notif_nb_alertes }}</span>{% endif %}</a>
+        {% if notif_nb_alertes %}<span class="compteur alerte">{{ notif_nb_alertes }}</span>{% endif %}</a>
       <a class="nav-link {% if 'approvisionnement' in url %}active{% endif %}" href="{% url 'approvisionnement_list' %}"><i class="bi bi-box-arrow-in-down"></i> Approvisionnements</a>
       <a class="nav-link {% if 'fournisseur' in url %}active{% endif %}" href="{% url 'fournisseur_list' %}"><i class="bi bi-truck"></i> Fournisseurs</a>
     </nav>
@@ -160,8 +162,8 @@
     const C = Chart.defaults;
     C.font.family = '"Plus Jakarta Sans", system-ui, sans-serif';
     C.font.size = 12;
-    C.color = '#64748b';
-    C.borderColor = '#eef2ef';
+    C.color = '#55617e';
+    C.borderColor = '#e6eaf4';
     C.plugins.legend.labels.usePointStyle = true;
     C.plugins.legend.labels.pointStyle = 'circle';
     C.plugins.legend.labels.boxWidth = 8;
@@ -169,7 +171,7 @@
     C.plugins.legend.labels.padding = 16;
     C.plugins.legend.labels.font = { weight: 600, size: 12 };
     Object.assign(C.plugins.tooltip, {
-      backgroundColor: '#16254f', titleColor: '#fff', bodyColor: '#e2e8f0', padding: 12, cornerRadius: 12,
+      backgroundColor: '#172e66', titleColor: '#fff', bodyColor: '#e2e8f0', padding: 12, cornerRadius: 12,
       titleFont: { weight: 700, size: 13 }, bodyFont: { size: 12 }, boxPadding: 6, usePointStyle: true, displayColors: true,
     });
     C.elements.line.borderWidth = 2.5;
@@ -182,9 +184,9 @@
     C.elements.bar.borderSkipped = false;
     C.elements.arc.borderWidth = 3;
     C.elements.arc.hoverOffset = 8;
-    C.scale.grid.color = '#f1f4f2';
+    C.scale.grid.color = '#edf0f7';
     C.scale.border = { display: false, dash: [4, 4] };
-    C.scales.linear.grid = { color: '#eef2ef', drawTicks: false };
+    C.scales.linear.grid = { color: '#edf0f7', drawTicks: false };
     C.scales.category.grid = { display: false };
     C.scales.linear.ticks = { padding: 8 };
     C.animation.duration = 900;
@@ -206,6 +208,8 @@
    les fait passer sous le fond assombri et elles deviennent inutilisables. */
 document.querySelectorAll('.modal').forEach(m => { if (m.parentElement !== document.body) document.body.appendChild(m); });
 </script>
+<script src="{% static 'js/listes.js' %}?v=3"></script>
+<script src="{% static 'js/admin.js' %}?v=1"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

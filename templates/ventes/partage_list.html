@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% load ventes_extras %}
+{% block title %}Achats partagés{% endblock %}
+{% block content %}
+<h3 class="page-titre mb-1"><i class="bi bi-people"></i> Achats partagés</h3>
+<p class="text-muted small mb-3">Deux clients se répartissent la quantité minimum d'un produit. Ils ne se connaissent pas : ne communiquez pas le nom de l'un à l'autre.</p>
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3"><a href="?statut=ouvert" class="card kpi lien-kpi {% if statut == 'ouvert' %}actif{% endif %}"><div class="ico orange"><i class="bi bi-search"></i></div><div><div class="valeur">{{ stats.ouvert }}</div><div class="libelle">En recherche</div></div></a></div>
+  <div class="col-6 col-xl-3"><a href="?statut=complet" class="card kpi lien-kpi {% if statut == 'complet' %}actif{% endif %}"><div class="ico"><i class="bi bi-people"></i></div><div><div class="valeur">{{ stats.complet }}</div><div class="libelle">Complets</div></div></a></div>
+  <div class="col-6 col-xl-3"><a href="?statut=expire" class="card kpi lien-kpi {% if statut == 'expire' %}actif{% endif %}"><div class="ico marine"><i class="bi bi-hourglass-bottom"></i></div><div><div class="valeur">{{ stats.expire }}</div><div class="libelle">Expirés</div></div></a></div>
+  <div class="col-6 col-xl-3"><a href="?statut=annule" class="card kpi lien-kpi {% if statut == 'annule' %}actif{% endif %}"><div class="ico rouge"><i class="bi bi-x-circle"></i></div><div><div class="valeur">{{ stats.annule }}</div><div class="libelle">Annulés</div></div></a></div>
+</div>
+<div class="card"><div class="card-body">
+  <form class="row g-2 align-items-center mb-3" method="get">
+    <div class="col-md-5"><div class="input-group"><span class="input-group-text bg-white"><i class="bi bi-search text-vert"></i></span>
+      <input name="q" value="{{ q }}" class="form-control" placeholder="Produit, client, n° de commande…"></div></div>
+    <div class="col-md-3"><select name="statut" class="form-select" onchange="this.form.submit()"><option value="">— Tous les statuts —</option>
+      {% for k, l in statuts %}<option value="{{ k }}" {% if statut == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-auto"><button class="btn btn-outline-success"><i class="bi bi-funnel"></i></button> <a href="?" class="btn btn-link text-muted">Réinitialiser</a></div>
+  </form>
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Produit</th><th>Client qui a lancé</th><th>Client qui a accepté</th><th>Dates</th><th>Statut</th><th></th></tr></thead>
+    <tbody>
+    {% for a in page %}
+      <tr>
+        <td style="min-width:150px"><a href="{% url 'produit_detail' a.produit_id %}" class="fw-semibold">{{ a.produit }}</a><div class="small text-muted">#{{ a.pk }} · {{ a.quantite_totale|qty }} {{ a.produit.unite }} à {{ a.prix_unitaire|money }}</div></td>
+        <td>{% include "ventes/_partage_part.html" with client=a.initiateur quantite=a.quantite montant=a.montant commande=a.commande_initiateur unite=a.produit.unite %}</td>
+        <td>{% if a.partenaire %}{% include "ventes/_partage_part.html" with client=a.partenaire quantite=a.quantite_restante montant=a.montant_restant commande=a.commande_partenaire unite=a.produit.unite %}{% else %}<span class="small text-muted">{% if a.statut == 'ouvert' %}En attente · reste {{ a.quantite_restante|qty }} {{ a.produit.unite }}{% else %}—{% endif %}</span>{% endif %}</td>
+        <td class="small text-nowrap">Lancé le {{ a.date_creation|date:"d/m/Y H:i" }}<br><span class="text-muted">{% if a.date_accord %}Accepté le {{ a.date_accord|date:"d/m/Y H:i" }}{% else %}Expiration : {{ a.date_expiration|date:"d/m/Y H:i" }}{% endif %}</span></td>
+        <td><span class="badge badge-soft badge-soft-{{ a.statut|statut_badge }}">{{ a.get_statut_display }}</span></td>
+        <td class="text-end">{% if a.statut == 'ouvert' %}<form method="post" action="{% url 'partage_gerer_annuler' a.pk %}" onsubmit="return confirm('Annuler cette demande ? Le client sera prévenu.')">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" title="Annuler la demande"><i class="bi bi-x-circle"></i></button></form>{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="6" class="vide"><span class="rond-vide" aria-hidden="true"><i class="bi bi-people"></i></span>Aucun achat partagé pour le moment.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% include "ventes/_pagination.html" with page_obj=page %}
+</div></div>
+{% endblock %}

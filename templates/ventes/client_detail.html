@@ -9,14 +9,18 @@
     <a href="{% url 'client_update' object.pk %}" class="btn btn-outline-success"><i class="bi bi-pencil"></i></a>
   </div>
 </div>
+<section class="fiche-bandeau" aria-label="Résumé du client">
+  <span class="fiche-initiale" aria-hidden="true">{{ object.nom|slice:":1"|upper }}</span>
+  <div class="fiche-nom"><small>{{ object.get_type_client_display }}</small><b>{{ object.nom }}</b></div>
+  <div><small>Commandes</small><b>{{ nb_commandes }}</b></div>
+  <div class="fiche-total"><small>Total des achats</small><b>{{ total_achats|money }}</b></div>
+</section>
 <div class="row g-3">
   <div class="col-lg-4">
-    <div class="card mb-3"><div class="card-body">
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-person-lines-fill"></i> Coordonnées</div><div class="card-body coordonnees">
       <div><i class="bi bi-telephone text-vert"></i> {{ object.telephone|default:"—" }}</div>
       <div><i class="bi bi-envelope text-vert"></i> {{ object.email|default:"—" }}</div>
       <div><i class="bi bi-geo-alt text-vert"></i> {{ object.adresse }} {{ object.ville }}</div>
-      <hr><div class="small text-muted">Total des achats</div><div class="fs-4 fw-bold text-vert">{{ total_achats|money }}</div>
-      <div class="small text-muted">{{ nb_commandes }} commande(s)</div>
     </div></div>
     <div class="card"><div class="card-header"><i class="bi bi-star"></i> Produits préférés</div>
       <ul class="list-group list-group-flush">{% for p in preferes %}<li class="list-group-item d-flex justify-content-between"><span>{{ p.produit__nom }}</span><span class="fw-semibold">{{ p.ca|money }}</span></li>{% empty %}<li class="list-group-item text-muted">—</li>{% endfor %}</ul></div>

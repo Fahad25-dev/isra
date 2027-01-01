@@ -1,7 +1,7 @@
 from django.contrib import admin
 
 from .models import (Approvisionnement, Categorie, Client, Commande, Facture, Fournisseur,
-                     LigneCommande, Paiement, Produit, Promotion, Abonnement, LigneAbonnement)
+                     LigneCommande, Paiement, Produit, Promotion, Abonnement, AchatPartage, LigneAbonnement)
 
 
 class LigneInline(admin.TabularInline):
@@ -52,3 +52,9 @@ class AbonnementAdmin(admin.ModelAdmin):
     list_display = ("id", "client", "frequence", "prochaine_livraison", "statut")
     list_filter = ("statut", "frequence")
     inlines = [LigneAbonnementInline]
+
+
+@admin.register(AchatPartage)
+class AchatPartageAdmin(admin.ModelAdmin):
+    list_display = ("id", "produit", "initiateur", "partenaire", "statut", "date_creation")
+    list_filter = ("statut",)

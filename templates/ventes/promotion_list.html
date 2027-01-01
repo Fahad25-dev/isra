@@ -47,7 +47,7 @@
           <a href="{% url 'promotion_delete' p.pk %}" class="btn btn-sm btn-outline-danger" title="Supprimer"><i class="bi bi-trash"></i></a>
         </td>
       </tr>
-    {% endwith %}{% empty %}<tr><td colspan="7" class="text-center text-muted py-4"><i class="bi bi-megaphone fs-3 d-block"></i>Aucune promotion. <a href="{% url 'promotion_create' %}">Créer la première</a></td></tr>{% endfor %}
+    {% endwith %}{% empty %}<tr><td colspan="7" class="vide"><span class="rond-vide" aria-hidden="true"><i class="bi bi-megaphone"></i></span>Aucune promotion. <a href="{% url 'promotion_create' %}">Créer la première</a></td></tr>{% endfor %}
     </tbody>
   </table></div>
   {% include "ventes/_pagination.html" %}

@@ -1,0 +1,96 @@
+{% extends "client/base_client.html" %}{% load ventes_extras %}
+{% block title %}Achat partagé · {{ produit.nom }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h3 class="page-titre"><i class="bi bi-people"></i> {% if partage %}Compléter un achat partagé{% else %}Partager un achat{% endif %}</h3>
+  <a href="{% if partage %}{% url 'mes_partages' %}{% else %}{% url 'boutique' %}{% endif %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> {% if partage %}Achats partagés{% else %}Boutique{% endif %}</a>
+</div>
+
+{% if autres %}
+<div class="card mb-4"><div class="card-header"><i class="bi bi-lightning-charge"></i> Un partenaire est déjà disponible pour ce produit</div>
+  <div class="list-group list-group-flush">
+  {% for a in autres %}
+    <div class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <span>Part à prendre : <b>{{ a.quantite_restante|qty }} {{ produit.unite }}</b> · {{ a.montant_restant|money }}</span>
+      <a href="{% url 'partage_accepter' a.pk %}" class="btn btn-sm btn-success">Prendre cette part</a>
+    </div>
+  {% endfor %}
+  </div></div>
+{% endif %}
+
+<form method="post" id="form-partage">{% csrf_token %}
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card"><div class="card-body">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div class="mini-vignette">
+          {% if produit.image %}<img src="{{ produit.image.url }}" alt="">{% else %}{{ produit.emoji }}{% endif %}</div>
+        <div><h5 class="fw-bold mb-0">{{ produit.nom }}</h5>
+          <div class="small text-muted">{{ prix|money }} / {{ produit.get_unite_display|lower }} · minimum {% if partage %}{{ partage.quantite_totale|qty }}{% else %}{{ produit.quantite_min|qty }}{% endif %} {{ produit.unite }}</div></div>
+      </div>
+
+      {% if partage %}
+        <p>Un autre client prend <b>{{ partage.quantite|qty }} {{ produit.unite }}</b>. En acceptant, vous prenez le reste : <b>{{ partage.quantite_restante|qty }} {{ produit.unite }}</b>.</p>
+      {% else %}
+        <label class="form-label fw-semibold" for="quantite">Quantité que vous voulez ({{ produit.unite }})</label>
+        <input type="number" name="quantite" id="quantite" class="form-control mb-1" style="max-width:200px" required step="any" min="0.01"
+               value="{% if quantite %}{{ quantite|stringformat:'s' }}{% endif %}" data-total="{{ produit.quantite_min|stringformat:'s' }}" data-prix="{{ prix|stringformat:'s' }}">
+        <div class="form-text mb-3" id="reste" aria-live="polite">Un autre client prendra le reste.</div>
+      {% endif %}
+
+      <hr>
+      <div class="zone-livraison mb-3"><i class="bi bi-geo-alt-fill"></i> Votre livraison, <b>uniquement à Conakry</b>, {{ delai }} jours après l'accord des deux clients</div>
+      <div class="row g-2 mb-3">
+        <div class="col-12"><label class="form-label small mb-1" for="creneau">Créneau</label>
+          <select name="creneau" id="creneau" class="form-select">{% for k, l in creneaux %}<option value="{{ k }}" {% if liv.creneau == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-12">{% champs_adresse liv.commune liv.adresse %}</div>
+      </div>
+    </div></div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card carte-recap position-sticky" style="top:90px"><div class="card-header"><i class="bi bi-receipt"></i> Votre part</div><div class="card-body">
+      <div class="total-a-payer mb-3"><span class="fw-semibold">Vous paierez</span>
+        <span class="fs-4 fw-bold text-vert" id="ma-part">{% if partage %}{{ partage.montant_restant|money }}{% else %}—{% endif %}</span></div>
+      <ul class="small text-muted ps-3">
+        {% if partage %}
+          <li>Votre commande et votre facture sont créées dès que vous acceptez.</li>
+          <li>L'autre client paie sa part de son côté.</li>
+        {% else %}
+          <li>Les autres clients sont prévenus de votre demande.</li>
+          <li>Dès que l'un d'eux accepte, vous êtes notifié et vous payez uniquement votre part.</li>
+          <li>Sans réponse en {{ duree }} jours, la demande expire et rien ne vous est facturé.</li>
+        {% endif %}
+        <li>L'échange est anonyme : ni votre nom ni vos coordonnées ne sont montrés à l'autre client.</li>
+      </ul>
+      <button class="btn btn-success btn-lg w-100" data-conditions-titre="{% if partage %}Avant de commander{% else %}Avant d'enregistrer votre demande{% endif %}" data-conditions-bouton="{% if partage %}J'accepte et je commande{% else %}J'accepte et j'enregistre{% endif %}">{% if partage %}<i class="bi bi-check-lg"></i> Accepter et commander{% else %}<i class="bi bi-people"></i> Enregistrer ma demande{% endif %}</button>
+    </div></div>
+  </div>
+</div>
+</form>
+{% include "client/_modal_conditions.html" with formulaire="form-partage" %}
+{% endblock %}
+
+{% block scripts %}{% load static %}
+<script src="{% static 'js/conditions.js' %}?v=1"></script>
+<script src="{% static 'js/adresse.js' %}?v=1"></script>
+<script>
+(() => {
+  const champ = document.getElementById('quantite');
+  if (champ) {
+    const total = parseFloat(champ.dataset.total), prix = parseFloat(champ.dataset.prix), unite = '{{ produit.unite|escapejs }}';
+    const maj = () => {
+      const q = parseFloat(champ.value) || 0, ok = q > 0 && q < total;
+      champ.setCustomValidity(ok ? '' : `Indiquez une quantité inférieure à ${total} ${unite}.`);
+      document.getElementById('reste').textContent = ok ? `Un autre client prendra le reste : ${+(total - q).toFixed(2)} ${unite}.`
+        : `Indiquez une quantité inférieure au minimum (${total} ${unite}).`;
+      document.getElementById('ma-part').textContent = ok ? fmt(q * prix) + ' GNF' : '—';
+    };
+    champ.addEventListener('input', maj); maj();
+  }
+  document.getElementById('form-partage').addEventListener('submit', e => {
+    if (conditionsAcceptees(e)) setTimeout(() => { e.submitter && (e.submitter.disabled = true); }, 0);
+  });
+})();
+</script>
+{% endblock %}

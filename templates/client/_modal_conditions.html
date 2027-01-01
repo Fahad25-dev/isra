@@ -1,0 +1,27 @@
+{# Conditions à accepter avant de commander ou de s'abonner. Utilisation : include avec formulaire="id du formulaire" (voir conditions.js) #}
+<div class="modal fade modal-conditions" id="modal-conditions" tabindex="-1" aria-labelledby="titre-conditions" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+    <div class="modal-header">
+      <span class="conditions-icone" aria-hidden="true"><i class="bi bi-shield-check"></i></span>
+      <div><h5 class="modal-title fw-bold" id="titre-conditions">Avant de commander</h5>
+        <div class="small">Lisez et acceptez les conditions pour continuer.</div></div>
+      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fermer"></button></div>
+    <div class="modal-body">
+      <div class="confirmations">
+        <label class="condition"><input class="form-check-input" type="checkbox" name="confirme_conakry" form="{{ formulaire }}">
+          <span><b>Livraison à Conakry</b>{{ texte_conakry }}</span></label>
+        <label class="condition"><input class="form-check-input" type="checkbox" name="accepte_cgv" form="{{ formulaire }}">
+          <span><b>Conditions de vente et d'annulation</b>{{ texte_cgv }}</span></label>
+      </div>
+      <div class="erreur-conditions d-none" role="alert"><i class="bi bi-exclamation-circle"></i> Cochez les deux cases pour continuer.</div>
+      <div class="delais small">
+        <h6 class="fw-bold mb-2">Délais d'annulation</h6>
+        {% include "client/_delais_annulation.html" %}
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-light" data-bs-dismiss="modal">Retour</button>
+      <button type="button" class="btn btn-success btn-lg" id="accepter-conditions"><i class="bi bi-check-lg"></i> <span>J'accepte et je commande</span></button>
+    </div>
+  </div></div>
+</div>

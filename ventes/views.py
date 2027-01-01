@@ -16,7 +16,7 @@ from django.views import generic
 from django.views.decorators.http import require_POST
 
 from . import forms
-from .models import (ZERO, Approvisionnement, Categorie, Client, Commande, Facture, Fournisseur,
+from .models import (ZERO, AchatPartage, Approvisionnement, Categorie, Client, Commande, Facture, Fournisseur,
                      LigneCommande, Notification, Paiement, Produit, Promotion)
 
 MONTANT = ExpressionWrapper(F("quantite") * F("prix_unitaire"),
@@ -167,6 +167,9 @@ class CrudMixin(StaffRequiredMixin):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
+        feminin = self.titre_singulier in ("Catégorie", "Commande", "Facture", "Promotion")
+        ctx.update(nouveau="Nouvelle" if feminin else "Nouvel" if self.titre_singulier[:1] in "AEIOU" else "Nouveau",
+                   article="une" if feminin else "un")
         ctx.update(titre=self.titre, titre_singulier=self.titre_singulier, icone=self.icone,
                    url_base=self.url_base, url_liste=reverse(f"{self.url_base}_list"),
                    url_creer=reverse(f"{self.url_base}_create"))
@@ -413,7 +416,7 @@ class ApproList(ApproMixin, CrudList):
     colonnes = [("Date", "date", "date"), ("Produit", "produit", "text"), ("Fournisseur", "fournisseur", "text"),
                 ("Quantité", "quantite", "qty"), ("Prix unitaire", "prix_unitaire", "money"),
                 ("Montant", "montant", "money"), ("Référence", "reference", "text")]
-    queryset = Approvisionnement.objects.select_related("produit", "fournisseur")
+    queryset = Approvisionnement.objects.select_related("produit__categorie", "fournisseur")
 
     def get_filtres(self):
         return [("categorie", "produit__categorie_id", choix_categories())]
@@ -476,7 +479,7 @@ class PaiementList(PaiementMixin, CrudList):
     recherche = ["facture__numero", "facture__commande__client__nom", "reference"]
     colonnes = [("Date", "date", "date"), ("Facture", "facture", "text"),
                 ("Client", "facture.commande.client", "text"), ("Mode", "mode", "text"),
-                ("Montant", "montant", "money"), ("Statut", "statut", "text"), ("Référence", "reference", "text")]
+                ("Montant", "montant", "money"), ("Statut", "statut", "statut"), ("Référence", "reference", "text")]
     filtres = [("mode", "mode", Paiement.MODES), ("statut", "statut", Paiement.STATUTS)]
     queryset = Paiement.objects.select_related("facture__commande__client")
 
@@ -556,7 +559,8 @@ class CommandeFormView(StaffRequiredMixin, generic.View):
 
     def get(self, request, pk=None):
         objet = get_object_or_404(Commande, pk=pk) if pk else Commande()
-        return self.rendu(request, forms.CommandeForm(instance=objet, initial={"client": request.GET.get("client")}),
+        initial = {"client": request.GET["client"]} if request.GET.get("client") else {}   # sinon : client de la commande
+        return self.rendu(request, forms.CommandeForm(instance=objet, initial=initial),
                           forms.LigneFormSet(instance=objet), objet)
 
     def post(self, request, pk=None):
@@ -602,6 +606,23 @@ class CommandeDetail(StaffRequiredMixin, generic.DetailView):
 
     def get_queryset(self):
         return Commande.objects.select_related("client").prefetch_related("lignes__produit__categorie")
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        cmd, facture = self.object, getattr(self.object, "facture", None)
+        ctx["etapes"] = [
+            ("Confirmée", cmd.statut != Commande.EN_ATTENTE),
+            ("Payée", bool(facture and facture.statut == Facture.PAYEE)),
+            ("En préparation", cmd.statut in (Commande.EN_PREPARATION, Commande.EN_LIVRAISON, Commande.LIVREE)),
+            ("En livraison", cmd.statut in (Commande.EN_LIVRAISON, Commande.LIVREE)),
+            ("Livrée", cmd.statut == Commande.LIVREE),
+        ]
+        a = ctx["partage"] = AchatPartage.de_la_commande(self.object)
+        if a:
+            lance = a.commande_initiateur_id == self.object.pk
+            ctx["autre_client"] = a.partenaire if lance else a.initiateur
+            ctx["autre_commande"] = a.commande_partenaire if lance else a.commande_initiateur
+        return ctx
 
 
 MESSAGES_STATUT = {

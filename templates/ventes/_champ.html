@@ -1,0 +1,13 @@
+{# Un champ de formulaire : étiquette, icône, unité, aide et erreurs. Utilisation : include avec f=champ #}
+{% load ventes_extras %}{% with type=f.widget_type icone=f.name|icone_champ unite=f.name|unite_champ %}
+<div class="bloc-champ {% if f.errors %}en-erreur{% endif %}">
+  {% if type == 'checkbox' %}
+  <div class="form-check form-switch interrupteur">{{ f }} <label class="form-check-label" for="{{ f.id_for_label }}">{{ f.label }}</label></div>
+  {% else %}
+  <label class="form-label" for="{{ f.id_for_label }}">{{ f.label }}{% if f.field.required %} <span class="text-danger" title="Obligatoire">*</span>{% endif %}</label>
+  {% if type == 'textarea' or type == 'clearablefile' or f.name == 'couleur' %}{{ f }}
+  {% else %}<div class="input-group champ-icone">{% if icone %}<span class="input-group-text" aria-hidden="true"><i class="bi {{ icone }}"></i></span>{% endif %}{{ f }}{% if unite %}<span class="input-group-text unite-champ">{{ unite }}</span>{% endif %}{% if type == 'password' %}<button type="button" class="btn btn-outline-secondary" data-voir-mdp aria-label="Afficher le mot de passe"><i class="bi bi-eye"></i></button>{% endif %}</div>{% endif %}
+  {% endif %}
+  {% for e in f.errors %}<div class="erreur-champ"><i class="bi bi-exclamation-circle"></i> {{ e }}</div>{% endfor %}
+  {% if f.help_text %}<div class="form-text">{{ f.help_text|safe }}</div>{% endif %}
+</div>{% endwith %}

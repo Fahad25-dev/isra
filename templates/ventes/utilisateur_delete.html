@@ -2,7 +2,7 @@
 {% block title %}Supprimer un compte{% endblock %}
 {% block content %}
 <div class="card mx-auto" style="max-width:560px"><div class="card-body p-4 text-center">
-  <div class="d-grid mx-auto mb-3 rounded-circle" style="width:64px;height:64px;place-items:center;background:#fee2e2;color:#b91c1c;font-size:1.8rem"><i class="bi bi-person-x"></i></div>
+  <span class="rond-alerte" aria-hidden="true"><i class="bi bi-person-x"></i></span>
   <h4 class="fw-bold">Supprimer le compte de {{ objet.get_full_name|default:objet.username }} ?</h4>
   <p class="text-muted">{{ objet.email|default:objet.username }} ne pourra plus se connecter. Cette action est définitive.</p>
   {% if client %}<div class="alert alert-info small text-start"><i class="bi bi-info-circle"></i> La fiche client <b>{{ client.nom }}</b> et ses {{ nb_commandes }} commande(s) sont <b>conservées</b> dans la gestion ; seul l'accès au site est supprimé.</div>{% endif %}

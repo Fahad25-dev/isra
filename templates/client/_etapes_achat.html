@@ -1,0 +1,6 @@
+{# Étapes de l'achat ; etape = 1 (panier) ou 2 (paiement) #}
+<ol class="etapes-achat no-print" aria-label="Étapes de l'achat">
+  <li class="{% if etape == 1 %}ici{% else %}faite{% endif %}" {% if etape == 1 %}aria-current="step"{% endif %}><i class="bi {% if etape == 1 %}bi-cart3{% else %}bi-check-lg{% endif %}"></i><span>Panier</span></li>
+  <li class="{% if etape == 2 %}ici{% endif %}" {% if etape == 2 %}aria-current="step"{% endif %}><i class="bi bi-wallet2"></i><span>Paiement</span></li>
+  <li><i class="bi bi-truck"></i><span>Livraison</span></li>
+</ol>

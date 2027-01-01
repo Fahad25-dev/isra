@@ -1,0 +1,18 @@
+{# Commune, puis quartier, rue et repère. Affiché par le tag champs_adresse ; comportement dans adresse.js #}
+<div class="bloc-adresse row g-2" data-quartiers="{{ quartiers_json }}">
+  <div class="col-12"><label class="form-label small mb-1" for="{{ prefixe }}commune">Commune (Conakry)</label>
+    <select name="commune" id="{{ prefixe }}commune" class="form-select{% if petit %} form-select-sm{% endif %}"><option value="">— Choisir la commune —</option>
+      {% for k, l in communes %}<option value="{{ k }}" {% if commune == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="col-12 details-adresse {% if not quartiers %}d-none{% endif %}"><div class="row g-2">
+    <div class="col-12"><label class="form-label small mb-1" for="{{ prefixe }}quartier">Quartier</label>
+      <select name="quartier" id="{{ prefixe }}quartier" class="form-select{% if petit %} form-select-sm{% endif %}"><option value="">— Choisir le quartier —</option>
+        {% for q in quartiers %}<option {% if q == quartier %}selected{% endif %}>{{ q }}</option>{% endfor %}
+        <option value="autre" {% if autre %}selected{% endif %}>Autre quartier…</option></select></div>
+    <div class="col-12 champ-autre {% if not autre %}d-none{% endif %}"><label class="form-label small mb-1" for="{{ prefixe }}autre">Nom du quartier</label>
+      <input name="quartier_autre" id="{{ prefixe }}autre" class="form-control{% if petit %} form-control-sm{% endif %}" value="{{ autre }}" maxlength="60" placeholder="Écrivez le nom du quartier"></div>
+    <div class="col-12"><label class="form-label small mb-1" for="{{ prefixe }}rue">Rue, secteur ou n° de maison (facultatif)</label>
+      <input name="rue" id="{{ prefixe }}rue" class="form-control{% if petit %} form-control-sm{% endif %}" value="{{ rue }}" maxlength="90" placeholder="Ex. : rue RO-25, villa 12"></div>
+    <div class="col-12"><label class="form-label small mb-1" for="{{ prefixe }}repere">Repère pour le livreur (facultatif)</label>
+      <input name="repere" id="{{ prefixe }}repere" class="form-control{% if petit %} form-control-sm{% endif %}" value="{{ repere }}" maxlength="80" placeholder="Ex. : en face de la mosquée"></div>
+  </div></div>
+</div>

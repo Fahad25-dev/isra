@@ -6,7 +6,7 @@
 <div class="chips mb-3">
   <a href="?{% if q %}q={{ q }}{% endif %}" class="chip {% if not categorie_active %}active{% endif %}"><i class="bi bi-grid"></i> Toutes</a>
   {% for c in categories %}
-    <a href="?categorie={{ c.pk }}{% if q %}&q={{ q }}{% endif %}" class="chip {% if categorie_active == c.pk|stringformat:'s' %}active{% endif %}"><i class="bi {{ c.icone }}"></i> {{ c.nom }} <span class="badge rounded-pill">{{ c.n }}</span></a>
+    <a href="?categorie={{ c.pk }}{% if q %}&q={{ q }}{% endif %}" class="chip {% if categorie_active == c.pk|stringformat:'s' %}active{% endif %}"><span aria-hidden="true">{{ c.emoji }}</span> {{ c.nom }} <span class="badge rounded-pill">{{ c.n }}</span></a>
   {% endfor %}
 </div>
 
@@ -22,9 +22,9 @@
 {% for obj in object_list %}
   <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
     <div class="card produit-card grille">
-      <a href="{% url 'produit_detail' obj.pk %}" class="vignette" style="background:linear-gradient(135deg,{{ obj.categorie.couleur }}12,{{ obj.categorie.couleur }}30)">
+      <a href="{% url 'produit_detail' obj.pk %}" class="vignette">
         {% if obj.image %}<img src="{{ obj.image.url }}" alt="{{ obj.nom }}" loading="lazy">{% else %}<span class="emoji">{{ obj.emoji }}</span>{% endif %}
-        <span class="etiquette-cat"><span class="pastille" style="background:{{ obj.categorie.couleur }}"></span>{{ obj.categorie }}</span>
+        <span class="etiquette-cat">{{ obj.categorie }}</span>
         {% if not obj.actif %}<span class="etiquette-etat badge badge-soft badge-soft-secondary">Inactif</span>
         {% elif obj.stock_calc <= obj.seuil_alerte %}<span class="etiquette-etat badge badge-soft badge-soft-danger">Stock faible</span>{% endif %}
       </a>
